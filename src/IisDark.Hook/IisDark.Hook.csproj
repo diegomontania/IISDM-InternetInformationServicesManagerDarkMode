@@ -3,5 +3,7 @@
     <OutputType>Library</OutputType>
     <AssemblyName>IisDark.Hook</AssemblyName>
     <RootNamespace>IisDark.Hook</RootNamespace>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)..\..\keys\IisDark.snk</AssemblyOriginatorKeyFile>
   </PropertyGroup>
 </Project>
