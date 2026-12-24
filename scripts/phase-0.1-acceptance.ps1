@@ -103,13 +103,16 @@ function Start-LauncherAndRead([string[]]$Arguments, [string]$Label) {
         WorkingDirectory = $launcherDirectory
         WindowStyle = 'Hidden'
         PassThru = $true
-        Wait = $true
     }
     if ($Arguments.Count -gt 0) {
         $params['ArgumentList'] = $Arguments
     }
 
     $launcherProcess = Start-Process @params
+    if (-not $launcherProcess.WaitForExit(15000)) {
+        throw "O Launcher não terminou em 15 s (PID $($launcherProcess.Id))."
+    }
+    $launcherProcess.WaitForExit()
     $record = Get-LaunchedRecord $launcherProcess.Id
     Write-Result ("[{0}] Launcher PID={1} exit={2} runId={3} targetPid={4} themeEnabled={5} pathVerified={6}" -f `
         $Label, $launcherProcess.Id, $launcherProcess.ExitCode, $record.RunId, $record.ProcessId, `
