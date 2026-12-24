@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>IisDark.Hook</AssemblyName>
+    <RootNamespace>IisDark.Hook</RootNamespace>
+  </PropertyGroup>
+</Project>
