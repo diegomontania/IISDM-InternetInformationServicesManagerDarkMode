@@ -5,4 +5,18 @@
     <RootNamespace>IisDark.Launcher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\DiagnosticLog.cs" Link="Diagnostics\DiagnosticLog.cs" />
+    <Compile Include="..\Shared\HookContract.cs" Link="HookContract.cs" />
+    <Compile Include="..\Shared\NativeMethods.cs" Link="Diagnostics\NativeMethods.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\IisDark.Hook\IisDark.Hook.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="CopyHookBesideLauncher" AfterTargets="Build">
+    <MSBuild Projects="..\IisDark.Hook\IisDark.Hook.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="HookTargetPath" />
+    </MSBuild>
+    <Copy SourceFiles="@(HookTargetPath)" DestinationFolder="$(OutDir)hook" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

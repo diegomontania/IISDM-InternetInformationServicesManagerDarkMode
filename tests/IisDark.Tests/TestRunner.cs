@@ -59,6 +59,16 @@ namespace IisDark.Tests
             }
         }
 
+        public static void IsNull(object value, string message = null)
+        {
+            if (value != null)
+            {
+                throw new AssertionException(
+                    (message == null ? string.Empty : message + " ")
+                    + "Esperava null, recebi: " + value);
+            }
+        }
+
         public static void AreEqual<T>(T expected, T actual, string message = null)
         {
             if (!EqualityComparer<T>.Default.Equals(expected, actual))

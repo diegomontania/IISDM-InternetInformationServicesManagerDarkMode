@@ -16,7 +16,28 @@ namespace IisDark.Tests
             {
                 Test("Hook registra processo, runtime e assembly", HookIntegrationTests.InitializeNewDomain_RegistersProcessRuntimeAndAssembly),
                 Test("Hook é chamado para cada AppDomain", HookIntegrationTests.InitializeNewDomain_IsCalledForEachAppDomain),
-                Test("Sem variáveis, o Hook não é carregado", HookIntegrationTests.WithoutManagerEnvironment_DoesNotLoadHook)
+                Test("Sem variáveis, o Hook não é carregado", HookIntegrationTests.WithoutManagerEnvironment_DoesNotLoadHook),
+                Test("PE sintético x64 é aceito", PeInspectorTests.IsAmd64_AcceptsSyntheticAmd64Image),
+                Test("PE i386 e inválido são rejeitados", PeInspectorTests.IsAmd64_RejectsI386AndInvalidHeaders),
+                Test("InetMgr instalado é x64", PeInspectorTests.InstalledInetMgr_IsAmd64),
+                Test("CLI padrão pede tema", CommandLineOptionsTests.Default_RequestsTheme),
+                Test("CLI --no-theme desliga tema", CommandLineOptionsTests.NoTheme_DisablesTheme),
+                Test("CLI --help tem precedência", CommandLineOptionsTests.Help_IgnoresOtherArguments),
+                Test("CLI desconhecida falha", CommandLineOptionsTests.Unknown_ReturnsError),
+                Test("Localiza InetMgr em inetsrv", InetMgrLocatorTests.Resolve_FindsExeUnderInetsrv),
+                Test("Rejeita InetMgr ausente ou diretório relativo", InetMgrLocatorTests.Resolve_FailsForMissingOrRelativeDirectory),
+                Test("Hook compilado tem nome forte e identidade", HookInspectorTests.TryRead_AcceptsBuiltStrongNamedHook),
+                Test("Hook ausente, versão ou nome errados falham", HookInspectorTests.TryRead_RejectsMissingWrongVersionAndWrongName),
+                Test("Sondagem classifica tipo e construtor", AssemblyProbeTests.Probe_LoadsAssemblyAndClassifiesManagerType),
+                Test("Sondagem usa apenas o ApplicationBase do alvo", AssemblyProbeTests.Probe_UsesOnlyTargetApplicationBase),
+                Test("Prefight falha quando Hook não existe", HookPreflightTests.Check_UnavailableWhenHookFileIsMissing),
+                Test("Prefight aceita Hook no contexto do alvo", HookPreflightTests.Check_AvailableWhenHookResolvesInTargetContext),
+                Test("StartInfo remove variáveis herdadas sem tema", ProcessStartInfoFactoryTests.Create_RemovesInheritedHookVariablesWhenThemeIsOff),
+                Test("StartInfo define variáveis exatas com tema", ProcessStartInfoFactoryTests.Create_SetsExactHookEnvironmentWhenThemeIsOn),
+                Test("Launcher inicia alvo sem tema", LauncherRunnerTests.NoTheme_StartsTargetWithoutHookEnvironment),
+                Test("Launcher usa fallback quando Hook falta", LauncherRunnerTests.MissingHook_FallsBackAndStartsTargetWithoutTheme),
+                Test("Launcher inicia alvo com Hook", LauncherRunnerTests.ThemeRequested_StartsTargetWithHook),
+                Test("Launcher exige elevação para tema", LauncherRunnerTests.ThemeRequested_RequiresElevation)
             };
 
             return TestRunner.Run(tests);

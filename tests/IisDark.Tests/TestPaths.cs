@@ -55,6 +55,11 @@ namespace IisDark.Tests
             get { return AssemblyName.GetAssemblyName(HookAssembly).FullName; }
         }
 
+        public static string LauncherExecutable
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "IisDark.Launcher.exe"); }
+        }
+
         public static string TestLogDirectory
         {
             get { return Path.Combine(RepositoryRoot, "artifacts", "test-logs"); }
