@@ -110,7 +110,7 @@ function Wait-MainWindow($Process, [int]$TimeoutMilliseconds) {
         if ($Process.HasExited) {
             return $false
         }
-        if ($Process.MainWindowHandle -ne [IntPtr]::Zero) {
+        if ($Process.MainWindowHandle -ne [IntPtr]::Zero -and -not [string]::IsNullOrEmpty($Process.MainWindowTitle)) {
             return $true
         }
         Start-Sleep -Milliseconds 150
@@ -174,19 +174,20 @@ try {
     Assert-Condition (Wait-MainWindow $inetProcess 20000) 'A janela principal do IIS Manager não apareceu em 20 s.'
     $mainHwnd = $inetProcess.MainWindowHandle
     $mainHwndHex = '0x' + $mainHwnd.ToInt64().ToString('X')
+    Write-Result ("Janela principal observada: hwnd={0} título='{1}'" -f $mainHwndHex, $inetProcess.MainWindowTitle)
     [uint32]$windowProcessId = 0
     $windowThreadId = [IisDarkAcceptanceWin32]::GetWindowThreadProcessId($mainHwnd, [ref]$windowProcessId)
     $hookLog = Join-Path $logDirectory ('hook-{0}.log' -f $inetProcess.Id)
 
     Wait-Until {
         (Test-Path -LiteralPath $hookLog) -and
-        ((Get-RunRecords $hookLog $launched.RunId | Where-Object {
+        (@(Get-RunRecords $hookLog $launched.RunId | Where-Object {
             $_.event -eq 'window-created' -and $_.source -eq 'cbt' -and $_.hwnd -ieq $mainHwndHex
         }).Count -ge 1)
     } 15000 'O WH_CBT não registrou a criação da janela principal.'
 
     Wait-Until {
-        (Get-RunRecords $hookLog $launched.RunId | Where-Object { $_.event -eq 'winevent-hook-installed' }).Count -ge 1
+        (@(Get-RunRecords $hookLog $launched.RunId | Where-Object { $_.event -eq 'winevent-hook-installed' }).Count -ge 1)
     } 5000 'O hook de WinEvent não foi registrado.'
 
     $records = @(Get-RunRecords $hookLog $launched.RunId)
@@ -251,6 +252,10 @@ try {
 
     $success = $true
     Write-Result 'ACEITE DA FASE 0.2 NO IIS REAL: PASSOU'
+}
+catch {
+    Write-Result ("ERRO NO ACEITE: {0}" -f $_.Exception.Message)
+    throw
 }
 finally {
     Stop-TestProcess $inetProcess
