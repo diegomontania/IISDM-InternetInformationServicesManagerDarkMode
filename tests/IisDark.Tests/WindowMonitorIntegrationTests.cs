@@ -265,7 +265,8 @@ namespace IisDark.Tests
             string reportPath,
             string arguments,
             out string standardError,
-            string controlBridgeMode = null)
+            string controlBridgeMode = null,
+            string visualTrigger = null)
         {
             ProcessStartInfo startInfo = new ProcessStartInfo
             {
@@ -286,6 +287,14 @@ namespace IisDark.Tests
             else
             {
                 startInfo.EnvironmentVariables["IISDARK_CONTROL_BRIDGE"] = controlBridgeMode;
+            }
+            if (visualTrigger == null)
+            {
+                startInfo.EnvironmentVariables.Remove("IISDARK_VISUAL_TRIGGER");
+            }
+            else
+            {
+                startInfo.EnvironmentVariables["IISDARK_VISUAL_TRIGGER"] = visualTrigger;
             }
 
             using (Process process = Process.Start(startInfo))

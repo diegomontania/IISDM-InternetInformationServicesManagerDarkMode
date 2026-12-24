@@ -12,6 +12,7 @@ namespace IisDark.Tests
             Environment.SetEnvironmentVariable("IISDARK_TEST_MODE", "1");
             Environment.SetEnvironmentVariable("IISDARK_TEST_LOG_DIR", TestPaths.TestLogDirectory);
             Environment.SetEnvironmentVariable("IISDARK_CONTROL_BRIDGE", null);
+            Environment.SetEnvironmentVariable("IISDARK_VISUAL_TRIGGER", null);
             try
             {
                 foreach (string logFile in Directory.GetFiles(TestPaths.TestLogDirectory, "*.log"))
@@ -58,7 +59,9 @@ namespace IisDark.Tests
                 Test("Monitor trata hook de thread encerrada", WindowMonitorIntegrationTests.WindowMonitor_RecordsRemovalAttemptForExitedThread),
                 Test("Ponte resolve controles em momento posterior", ControlBridgeIntegrationTests.ControlBridge_LateResolvesControlsOnOwnerThread),
                 Test("Subclasse em HCBT perde a cadeia no WinForms", ControlBridgeIntegrationTests.ControlBridge_CreationInstallLosesChainAfterWinFormsWndProc),
-                Test("Sonda registra a primeira mensagem que resolve FromHandle", ControlBridgeIntegrationTests.ControlBridge_FromHandleTimingReportsFirstMessage)
+                Test("Sonda registra a primeira mensagem que resolve FromHandle", ControlBridgeIntegrationTests.ControlBridge_FromHandleTimingReportsFirstMessage),
+                Test("Prova visual cobre janela, diálogo e filhos sem clarão", VisualProofIntegrationTests.VisualProof_CombinedThemesWindowDialogAndChildren),
+                Test("Pontos de mensagem isolados têm limites de cobertura", VisualProofIntegrationTests.VisualProof_MessagePointsShowTimingLimits)
             };
 
             return TestRunner.Run(tests);

@@ -15,7 +15,8 @@ namespace IisDark.Hook
         Off,
         AtCreation,
         Deferred,
-        Timing
+        Timing,
+        Visual
     }
 
     internal sealed class ControlBridgeReport
@@ -38,10 +39,13 @@ namespace IisDark.Hook
             new NativeWindowApi.GetMsgProc(GetMessageCallback);
         private static readonly NativeWindowApi.CallWndProc SharedCallWndProc =
             new NativeWindowApi.CallWndProc(CallWndProcCallback);
+        private static readonly NativeWindowApi.SubclassProc SharedVisualSubclassProc =
+            new NativeWindowApi.SubclassProc(VisualSubclassCallback);
         private static readonly object CallWndHooksLock = new object();
         private static readonly Dictionary<uint, IntPtr> CallWndHooks =
             new Dictionary<uint, IntPtr>();
         private static readonly UIntPtr SubclassId = new UIntPtr(0x49445333u);
+        private static readonly UIntPtr VisualSubclassId = new UIntPtr(0x49445334u);
         private static readonly ConcurrentDictionary<IntPtr, ProbeState> ProbesByHwnd =
             new ConcurrentDictionary<IntPtr, ProbeState>();
         private static readonly ConcurrentDictionary<long, ProbeState> ProbesById =
@@ -54,18 +58,27 @@ namespace IisDark.Hook
             new ConcurrentDictionary<IntPtr, byte>();
         private static readonly ConcurrentDictionary<IntPtr, TimingState> TimingStates =
             new ConcurrentDictionary<IntPtr, TimingState>();
+        private static readonly ConcurrentDictionary<IntPtr, VisualState> VisualStatesByHwnd =
+            new ConcurrentDictionary<IntPtr, VisualState>();
+        private static readonly ConcurrentDictionary<long, VisualState> VisualStatesById =
+            new ConcurrentDictionary<long, VisualState>();
 
         private static ConcurrentQueue<ControlBridgeReport> _reports =
             new ConcurrentQueue<ControlBridgeReport>();
         private static ControlBridgeMode _mode;
         private static uint _dispatchMessage;
         private static long _nextProbeId;
+        private static long _nextVisualId;
+        private static string _visualTrigger;
         private static int _callbackErrors;
         private static int _reentrantCallbacks;
         private static int _callbacksInFlight;
         private static int _subclassCallbackCount;
         private static int _subclassMessageCount;
         private static int _discoveryAttempts;
+        private static int _visualThemesApplied;
+        private static int _visualControlsThemed;
+        private static int _visualFirstPaintBeforeTheme;
         private static int _shuttingDown;
 
         [ThreadStatic]
@@ -76,6 +89,12 @@ namespace IisDark.Hook
 
         [ThreadStatic]
         private static bool _insideCallWndProcCallback;
+
+        [ThreadStatic]
+        private static bool _insideVisualSubclassCallback;
+
+        [ThreadStatic]
+        private static bool _insideVisualTheme;
 
         internal static ControlBridgeMode Mode
         {
@@ -92,12 +111,17 @@ namespace IisDark.Hook
             _mode = ControlBridgeMode.Off;
             _dispatchMessage = 0;
             _nextProbeId = 0;
+            _nextVisualId = 0;
+            _visualTrigger = "combined";
             _callbackErrors = 0;
             _reentrantCallbacks = 0;
             _callbacksInFlight = 0;
             _subclassCallbackCount = 0;
             _subclassMessageCount = 0;
             _discoveryAttempts = 0;
+            _visualThemesApplied = 0;
+            _visualControlsThemed = 0;
+            _visualFirstPaintBeforeTheme = 0;
             _shuttingDown = 0;
             _reports = new ConcurrentQueue<ControlBridgeReport>();
             ProbesByHwnd.Clear();
@@ -106,6 +130,8 @@ namespace IisDark.Hook
             PendingWindows.Clear();
             ClassifiedWindows.Clear();
             TimingStates.Clear();
+            VisualStatesByHwnd.Clear();
+            VisualStatesById.Clear();
             lock (MessageHooksLock)
             {
                 MessageHooks.Clear();
@@ -135,6 +161,10 @@ namespace IisDark.Hook
             {
                 _mode = ControlBridgeMode.Timing;
             }
+            else if (configured.Equals("visual", StringComparison.OrdinalIgnoreCase))
+            {
+                _mode = ControlBridgeMode.Visual;
+            }
             else
             {
                 EnqueueReport(
@@ -146,9 +176,16 @@ namespace IisDark.Hook
 
             uint registered = NativeWindowApi.RegisterWindowMessage(DispatchMessageName);
             _dispatchMessage = registered != 0 ? registered : 0x8000u + 0x4D33u;
+            if (_mode == ControlBridgeMode.Visual)
+            {
+                _visualTrigger = NormalizeVisualTrigger(
+                    Environment.GetEnvironmentVariable("IISDARK_VISUAL_TRIGGER"));
+                Environment.SetEnvironmentVariable("IISDARK_VISUAL_TRIGGER", null);
+            }
             EnqueueReport(
                 "control-bridge-started",
                 "mode", ModeName(),
+                "visualTrigger", _visualTrigger ?? string.Empty,
                 "maxDiscoveryAttempts", MaxDiscoveryAttempts.ToString(CultureInfo.InvariantCulture),
                 "dispatchMessage", "0x" + _dispatchMessage.ToString("X4", CultureInfo.InvariantCulture));
         }
@@ -173,6 +210,12 @@ namespace IisDark.Hook
             if (_mode == ControlBridgeMode.Timing)
             {
                 RegisterTimingState(hwnd, threadId, className, title);
+                return;
+            }
+
+            if (_mode == ControlBridgeMode.Visual)
+            {
+                RegisterVisualState(hwnd, threadId, className, title);
                 return;
             }
 
@@ -229,6 +272,25 @@ namespace IisDark.Hook
                 }
             }
 
+            VisualState visual;
+            if (VisualStatesByHwnd.TryGetValue(hwnd, out visual))
+            {
+                if (!string.IsNullOrEmpty(className))
+                {
+                    visual.ClassName = className;
+                }
+
+                if (!string.IsNullOrEmpty(title))
+                {
+                    visual.Title = title;
+                }
+
+                if (parent != IntPtr.Zero)
+                {
+                    visual.IsChild = parent != NativeWindowApi.GetDesktopWindow();
+                }
+            }
+
             if (_mode == ControlBridgeMode.Off
                 || hwnd == IntPtr.Zero
                 || threadId == 0
@@ -238,6 +300,11 @@ namespace IisDark.Hook
             }
 
             if (_mode == ControlBridgeMode.Timing)
+            {
+                return;
+            }
+
+            if (_mode == ControlBridgeMode.Visual)
             {
                 return;
             }
@@ -335,6 +402,7 @@ namespace IisDark.Hook
             }
 
             CollectTimingStates(force);
+            CollectVisualStates(force);
         }
 
         internal static void Shutdown()
@@ -424,12 +492,17 @@ namespace IisDark.Hook
                 "callWndHooksRemaining", CallWndHooks.Count.ToString(CultureInfo.InvariantCulture),
                 "probesRemaining", ProbesByHwnd.Count.ToString(CultureInfo.InvariantCulture),
                 "probeStatesRetained", ProbesById.Count.ToString(CultureInfo.InvariantCulture),
+                "visualStatesRemaining", VisualStatesByHwnd.Count.ToString(CultureInfo.InvariantCulture),
+                "visualStatesRetained", VisualStatesById.Count.ToString(CultureInfo.InvariantCulture),
                 "callbackErrors", Volatile.Read(ref _callbackErrors).ToString(CultureInfo.InvariantCulture),
                 "reentrantCallbacks", Volatile.Read(ref _reentrantCallbacks).ToString(CultureInfo.InvariantCulture),
                 "callbacksInFlight", Volatile.Read(ref _callbacksInFlight).ToString(CultureInfo.InvariantCulture),
                 "subclassCallbackCount", Volatile.Read(ref _subclassCallbackCount).ToString(CultureInfo.InvariantCulture),
                 "subclassMessageCount", Volatile.Read(ref _subclassMessageCount).ToString(CultureInfo.InvariantCulture),
-                "discoveryAttempts", Volatile.Read(ref _discoveryAttempts).ToString(CultureInfo.InvariantCulture));
+                "discoveryAttempts", Volatile.Read(ref _discoveryAttempts).ToString(CultureInfo.InvariantCulture),
+                "visualThemesApplied", Volatile.Read(ref _visualThemesApplied).ToString(CultureInfo.InvariantCulture),
+                "visualControlsThemed", Volatile.Read(ref _visualControlsThemed).ToString(CultureInfo.InvariantCulture),
+                "visualFirstPaintBeforeTheme", Volatile.Read(ref _visualFirstPaintBeforeTheme).ToString(CultureInfo.InvariantCulture));
             PendingByThread.Clear();
             PendingWindows.Clear();
         }
@@ -620,6 +693,11 @@ namespace IisDark.Hook
                                     Interlocked.Increment(ref _callbackErrors);
                                 }
                             }
+
+                            if (_mode == ControlBridgeMode.Visual && !_insideVisualTheme)
+                            {
+                                ProcessVisualCallWnd(cwp);
+                            }
                         }
                         catch
                         {
@@ -682,6 +760,445 @@ namespace IisDark.Hook
                     "windowStillExists", stillExists.ToString(),
                     "callbackErrors", state.CallbackErrors.ToString(CultureInfo.InvariantCulture));
             }
+        }
+
+        private static string NormalizeVisualTrigger(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return "combined";
+            }
+
+            string normalized = value.Trim().ToLowerInvariant();
+            if (normalized == "earliest"
+                || normalized == "nccreate"
+                || normalized == "create"
+                || normalized == "showwindow"
+                || normalized == "erasebkgnd"
+                || normalized == "paint")
+            {
+                return normalized;
+            }
+
+            return "combined";
+        }
+
+        private static void RegisterVisualState(
+            IntPtr hwnd,
+            uint threadId,
+            string className,
+            string title)
+        {
+            if (!EnsureCallWndProcHookForThread(threadId))
+            {
+                return;
+            }
+
+            VisualState state = new VisualState
+            {
+                Hwnd = hwnd,
+                ThreadId = threadId,
+                ClassName = className ?? string.Empty,
+                Title = title ?? string.Empty,
+                VisualId = Interlocked.Increment(ref _nextVisualId),
+                PendingSkipMessage = -1,
+                MessageSequence = string.Empty
+            };
+
+            if (!VisualStatesByHwnd.TryAdd(hwnd, state))
+            {
+                return;
+            }
+
+            VisualStatesById[state.VisualId] = state;
+        }
+
+        private static void ProcessVisualCallWnd(NativeWindowApi.CwpStruct cwp)
+        {
+            VisualState state;
+            if (!VisualStatesByHwnd.TryGetValue(cwp.hwnd, out state)
+                || state.SubclassInstalled
+                || state.SubclassAttempted
+                || state.Finalized)
+            {
+                return;
+            }
+
+            RecordVisualMessage(state, cwp.message);
+            if (!state.Resolved)
+            {
+                try
+                {
+                    object control = WinFormsAccess.FromHandle(cwp.hwnd);
+                    if (control != null)
+                    {
+                        Type type = control.GetType();
+                        state.Resolved = true;
+                        state.ControlType = type.FullName ?? type.Name;
+                        state.UserPaint = WinFormsAccess.ReadUserPaint(control);
+                    }
+                }
+                catch
+                {
+                    state.CallbackErrors++;
+                    Interlocked.Increment(ref _callbackErrors);
+                }
+            }
+
+            if (!state.Resolved)
+            {
+                return;
+            }
+
+            if (!TryInstallVisualSubclass(state, cwp.message))
+            {
+                return;
+            }
+
+            state.PendingSkipMessage = unchecked((int)cwp.message);
+            ApplyVisualThemeForMessage(state, cwp.message);
+        }
+
+        private static bool TryInstallVisualSubclass(VisualState state, uint message)
+        {
+            state.SubclassAttempted = true;
+            try
+            {
+                state.SubclassInstallSuccess = NativeWindowApi.SetWindowSubclass(
+                    state.Hwnd,
+                    SharedVisualSubclassProc,
+                    VisualSubclassId,
+                    new UIntPtr((ulong)state.VisualId));
+                if (!state.SubclassInstallSuccess)
+                {
+                    state.SubclassInstallError = Marshal.GetLastWin32Error();
+                }
+            }
+            catch
+            {
+                state.SubclassInstallSuccess = false;
+                state.CallbackErrors++;
+                Interlocked.Increment(ref _callbackErrors);
+            }
+
+            state.SubclassInstalled = state.SubclassInstallSuccess;
+            EnqueueReport(
+                "visual-subclass-installed",
+                "hwnd", Hex(state.Hwnd),
+                "threadId", state.ThreadId.ToString(CultureInfo.InvariantCulture),
+                "threadMatch", (NativeMethods.GetCurrentThreadId() == state.ThreadId).ToString(),
+                "class", state.ClassName,
+                "title", state.Title,
+                "controlType", state.ControlType ?? string.Empty,
+                "userPaint", state.UserPaint ?? "unknown",
+                "message", MessageLabel(message),
+                "trigger", _visualTrigger,
+                "success", state.SubclassInstallSuccess.ToString(),
+                "win32Error", state.SubclassInstallError.ToString(CultureInfo.InvariantCulture));
+            return state.SubclassInstalled;
+        }
+
+        private static void RecordVisualMessage(VisualState state, uint message)
+        {
+            state.MessagesObserved++;
+            string label = MessageLabel(message);
+            if (state.MessageSequence.Length < 700)
+            {
+                state.MessageSequence = state.MessageSequence.Length == 0
+                    ? label
+                    : state.MessageSequence + "," + label;
+            }
+
+            switch (message)
+            {
+                case NativeWindowApi.WmNcCreate:
+                    state.SawNcCreate = true;
+                    break;
+                case NativeWindowApi.WmCreate:
+                    state.SawCreate = true;
+                    break;
+                case NativeWindowApi.WmShowWindow:
+                    state.SawShowWindow = true;
+                    break;
+                case NativeWindowApi.WmEraseBkgnd:
+                    state.SawEraseBkgnd = true;
+                    if (!state.FirstEraseSeen)
+                    {
+                        state.FirstEraseSeen = true;
+                        state.FirstEraseBeforeTheme = !state.ThemeApplied;
+                    }
+                    break;
+                case NativeWindowApi.WmPaint:
+                    state.PaintCount++;
+                    if (!state.FirstPaintSeen)
+                    {
+                        state.FirstPaintSeen = true;
+                        state.FirstPaintMessage = label;
+                        state.FirstPaintBeforeTheme = !state.ThemeApplied;
+                        if (!state.ThemeApplied)
+                        {
+                            Interlocked.Increment(ref _visualFirstPaintBeforeTheme);
+                        }
+                    }
+                    break;
+            }
+        }
+
+        private static void ApplyVisualThemeForMessage(VisualState state, uint message)
+        {
+            if (state == null || state.Finalized || state.Completed || _insideVisualTheme)
+            {
+                return;
+            }
+
+            bool shouldApply = false;
+            switch (_visualTrigger)
+            {
+                case "earliest":
+                    shouldApply = !state.ThemeApplied;
+                    break;
+                case "nccreate":
+                    shouldApply = !state.ThemeApplied && message == NativeWindowApi.WmNcCreate;
+                    break;
+                case "create":
+                    shouldApply = !state.ThemeApplied && message == NativeWindowApi.WmCreate;
+                    break;
+                case "showwindow":
+                    shouldApply = !state.ThemeApplied && message == NativeWindowApi.WmShowWindow;
+                    break;
+                case "erasebkgnd":
+                    shouldApply = !state.ThemeApplied && message == NativeWindowApi.WmEraseBkgnd;
+                    break;
+                case "paint":
+                    shouldApply = !state.ThemeApplied && message == NativeWindowApi.WmPaint;
+                    break;
+                default:
+                    if (!state.ThemeApplied)
+                    {
+                        shouldApply = true;
+                    }
+                    else if (message == NativeWindowApi.WmShowWindow && !state.ReappliedShowWindow)
+                    {
+                        state.ReappliedShowWindow = true;
+                        shouldApply = true;
+                    }
+                    else if (message == NativeWindowApi.WmEraseBkgnd && !state.ReappliedEraseBkgnd)
+                    {
+                        state.ReappliedEraseBkgnd = true;
+                        shouldApply = true;
+                    }
+                    break;
+            }
+
+            if (!shouldApply)
+            {
+                return;
+            }
+
+            object control;
+            try
+            {
+                control = WinFormsAccess.FromHandle(state.Hwnd);
+            }
+            catch
+            {
+                state.CallbackErrors++;
+                Interlocked.Increment(ref _callbackErrors);
+                return;
+            }
+
+            if (control == null)
+            {
+                return;
+            }
+
+            _insideVisualTheme = true;
+            try
+            {
+                state.ThemeApplied = true;
+                if (string.IsNullOrEmpty(state.ThemeFirstAppliedMessage))
+                {
+                    state.ThemeFirstAppliedMessage = MessageLabel(message);
+                }
+                state.ThemeAppliedMessage = MessageLabel(message);
+                state.ThemeApplyCount++;
+                Interlocked.Increment(ref _visualThemesApplied);
+                int applied;
+                int failures;
+                VisualTheme.ApplyRecursive(control, state.Hwnd, out applied, out failures);
+                state.ThemeControlsApplied += applied;
+                state.ThemeTreeSize = applied;
+                state.ThemeFailures += failures;
+                Interlocked.Add(ref _visualControlsThemed, applied);
+            }
+            catch
+            {
+                state.ThemeFailures++;
+                state.CallbackErrors++;
+                Interlocked.Increment(ref _callbackErrors);
+            }
+            finally
+            {
+                _insideVisualTheme = false;
+            }
+        }
+
+        private static IntPtr VisualSubclassCallback(
+            IntPtr hwnd,
+            uint message,
+            IntPtr wParam,
+            IntPtr lParam,
+            UIntPtr idSubclass,
+            UIntPtr refData)
+        {
+            Interlocked.Increment(ref _callbacksInFlight);
+            try
+            {
+                if (!_insideVisualSubclassCallback)
+                {
+                    _insideVisualSubclassCallback = true;
+                    try
+                    {
+                        VisualState state;
+                        long visualId = (long)refData.ToUInt64();
+                        if (VisualStatesById.TryGetValue(visualId, out state)
+                            && state.Hwnd == hwnd)
+                        {
+                            if (message == NativeWindowApi.WmNcDestroy)
+                            {
+                                if (!state.Completed)
+                                {
+                                    bool removed = false;
+                                    try
+                                    {
+                                        removed = NativeWindowApi.RemoveWindowSubclass(
+                                            hwnd,
+                                            SharedVisualSubclassProc,
+                                            VisualSubclassId);
+                                    }
+                                    catch
+                                    {
+                                        state.CallbackErrors++;
+                                        Interlocked.Increment(ref _callbackErrors);
+                                    }
+                                    state.RemovedInNcDestroy = removed;
+                                    state.Completed = true;
+                                    VisualState ignored;
+                                    VisualStatesById.TryRemove(visualId, out ignored);
+                                }
+                            }
+                            else if (state.Finalized)
+                            {
+                                // O resumo já foi emitido no shutdown; só falta o WM_NCDESTROY.
+                            }
+                            else if (state.PendingSkipMessage == unchecked((int)message))
+                            {
+                                state.PendingSkipMessage = -1;
+                            }
+                            else
+                            {
+                                RecordVisualMessage(state, message);
+                                ApplyVisualThemeForMessage(state, message);
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        Interlocked.Increment(ref _callbackErrors);
+                    }
+                    finally
+                    {
+                        _insideVisualSubclassCallback = false;
+                    }
+                }
+                else
+                {
+                    Interlocked.Increment(ref _reentrantCallbacks);
+                }
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _callbacksInFlight);
+            }
+
+            try
+            {
+                return NativeWindowApi.DefSubclassProc(hwnd, message, wParam, lParam);
+            }
+            catch
+            {
+                Interlocked.Increment(ref _callbackErrors);
+                return IntPtr.Zero;
+            }
+        }
+
+        private static void CollectVisualStates(bool force)
+        {
+            foreach (KeyValuePair<IntPtr, VisualState> entry in VisualStatesByHwnd)
+            {
+                VisualState state = entry.Value;
+                bool stillExists = NativeWindowApi.IsWindow(state.Hwnd);
+                if (!force && !state.Completed && stillExists)
+                {
+                    continue;
+                }
+
+                VisualState removed;
+                if (!VisualStatesByHwnd.TryRemove(entry.Key, out removed))
+                {
+                    continue;
+                }
+
+                bool retained = force && stillExists && removed.SubclassInstalled && !removed.Completed;
+                if (!retained)
+                {
+                    VisualState ignored;
+                    VisualStatesById.TryRemove(removed.VisualId, out ignored);
+                }
+
+                EnqueueVisualSummary(removed, stillExists, retained);
+            }
+        }
+
+        private static void EnqueueVisualSummary(VisualState state, bool stillExists, bool retained)
+        {
+            state.Finalized = true;
+            EnqueueReport(
+                "visual-summary",
+                "hwnd", Hex(state.Hwnd),
+                "threadId", state.ThreadId.ToString(CultureInfo.InvariantCulture),
+                "trigger", _visualTrigger,
+                "class", state.ClassName,
+                "title", state.Title,
+                "isChild", state.IsChild.ToString(),
+                "controlType", state.ControlType ?? string.Empty,
+                "userPaint", state.UserPaint ?? "unknown",
+                "subclassAttempted", state.SubclassAttempted.ToString(),
+                "subclassInstalled", state.SubclassInstalled.ToString(),
+                "subclassInstallSuccess", state.SubclassInstallSuccess.ToString(),
+                "subclassInstallError", state.SubclassInstallError.ToString(CultureInfo.InvariantCulture),
+                "themeApplied", state.ThemeApplied.ToString(),
+                "themeFirstAppliedMessage", state.ThemeFirstAppliedMessage ?? "none",
+                "themeAppliedMessage", state.ThemeAppliedMessage ?? "none",
+                "themeApplyCount", state.ThemeApplyCount.ToString(CultureInfo.InvariantCulture),
+                "themeControlsApplied", state.ThemeControlsApplied.ToString(CultureInfo.InvariantCulture),
+                "themeTreeSize", state.ThemeTreeSize.ToString(CultureInfo.InvariantCulture),
+                "themeFailures", state.ThemeFailures.ToString(CultureInfo.InvariantCulture),
+                "sawNcCreate", state.SawNcCreate.ToString(),
+                "sawCreate", state.SawCreate.ToString(),
+                "sawShowWindow", state.SawShowWindow.ToString(),
+                "sawEraseBkgnd", state.SawEraseBkgnd.ToString(),
+                "paintCount", state.PaintCount.ToString(CultureInfo.InvariantCulture),
+                "firstPaintMessage", state.FirstPaintMessage ?? "none",
+                "firstPaintBeforeTheme", state.FirstPaintBeforeTheme.ToString(),
+                "firstEraseBeforeTheme", state.FirstEraseBeforeTheme.ToString(),
+                "messagesObserved", state.MessagesObserved.ToString(CultureInfo.InvariantCulture),
+                "messageSequence", state.MessageSequence ?? string.Empty,
+                "completed", state.Completed.ToString(),
+                "removedInNcDestroy", state.RemovedInNcDestroy.ToString(),
+                "windowStillExists", stillExists.ToString(),
+                "retainedForNcDestroy", retained.ToString(),
+                "callbackErrors", state.CallbackErrors.ToString(CultureInfo.InvariantCulture));
         }
 
         private static bool EnsureMessageHookForThread(uint threadId)
@@ -1262,6 +1779,8 @@ namespace IisDark.Hook
                     return "late";
                 case ControlBridgeMode.Timing:
                     return "timing";
+                case ControlBridgeMode.Visual:
+                    return "visual";
                 default:
                     return "off";
             }
@@ -1299,6 +1818,49 @@ namespace IisDark.Hook
             internal string ClassName;
             internal string Title;
             internal int ObservedTick;
+        }
+
+        private sealed class VisualState
+        {
+            internal IntPtr Hwnd;
+            internal uint ThreadId;
+            internal string ClassName;
+            internal string Title;
+            internal bool IsChild;
+            internal long VisualId;
+            internal int PendingSkipMessage;
+            internal string MessageSequence;
+            internal int MessagesObserved;
+            internal bool Resolved;
+            internal string ControlType;
+            internal string UserPaint;
+            internal bool SubclassAttempted;
+            internal bool SubclassInstalled;
+            internal bool SubclassInstallSuccess;
+            internal int SubclassInstallError;
+            internal bool ThemeApplied;
+            internal string ThemeFirstAppliedMessage;
+            internal string ThemeAppliedMessage;
+            internal int ThemeApplyCount;
+            internal int ThemeControlsApplied;
+            internal int ThemeTreeSize;
+            internal int ThemeFailures;
+            internal bool ReappliedShowWindow;
+            internal bool ReappliedEraseBkgnd;
+            internal bool SawNcCreate;
+            internal bool SawCreate;
+            internal bool SawShowWindow;
+            internal bool SawEraseBkgnd;
+            internal int PaintCount;
+            internal bool FirstEraseSeen;
+            internal bool FirstEraseBeforeTheme;
+            internal bool FirstPaintSeen;
+            internal string FirstPaintMessage;
+            internal bool FirstPaintBeforeTheme;
+            internal long CallbackErrors;
+            internal bool RemovedInNcDestroy;
+            internal volatile bool Completed;
+            internal volatile bool Finalized;
         }
 
         private sealed class TimingState
@@ -1392,6 +1954,114 @@ namespace IisDark.Hook
                 catch
                 {
                     return null;
+                }
+            }
+        }
+
+        private static class VisualTheme
+        {
+            internal static void ApplyRecursive(
+                object root,
+                IntPtr hwnd,
+                out int applied,
+                out int failures)
+            {
+                applied = 0;
+                failures = 0;
+                System.Windows.Forms.Control rootControl = root as System.Windows.Forms.Control;
+                if (rootControl == null)
+                {
+                    return;
+                }
+
+                System.Drawing.Color background = System.Drawing.Color.FromArgb(30, 30, 30);
+                System.Drawing.Color surface = System.Drawing.Color.FromArgb(45, 45, 48);
+                System.Drawing.Color foreground = System.Drawing.Color.FromArgb(238, 238, 238);
+                Queue<System.Windows.Forms.Control> queue =
+                    new Queue<System.Windows.Forms.Control>();
+                HashSet<System.Windows.Forms.Control> seen =
+                    new HashSet<System.Windows.Forms.Control>();
+                queue.Enqueue(rootControl);
+
+                while (queue.Count > 0 && applied < 2048)
+                {
+                    System.Windows.Forms.Control control = queue.Dequeue();
+                    if (!seen.Add(control))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        ApplyOne(control, background, surface, foreground);
+                        applied++;
+                    }
+                    catch
+                    {
+                        failures++;
+                    }
+
+                    try
+                    {
+                        foreach (System.Windows.Forms.Control child in control.Controls)
+                        {
+                            queue.Enqueue(child);
+                        }
+                    }
+                    catch
+                    {
+                        failures++;
+                    }
+                }
+            }
+
+            private static void ApplyOne(
+                System.Windows.Forms.Control control,
+                System.Drawing.Color background,
+                System.Drawing.Color surface,
+                System.Drawing.Color foreground)
+            {
+                if (control is System.Windows.Forms.Form && ((System.Windows.Forms.Form)control).TopLevel)
+                {
+                    TrySetDarkTitleBar(control.Handle);
+                }
+
+                bool useSurface = control is System.Windows.Forms.ButtonBase
+                    || control is System.Windows.Forms.TextBoxBase
+                    || control is System.Windows.Forms.ListBox
+                    || control is System.Windows.Forms.ListView
+                    || control is System.Windows.Forms.TreeView
+                    || control is System.Windows.Forms.ComboBox
+                    || control is System.Windows.Forms.PropertyGrid
+                    || control is System.Windows.Forms.DataGridView
+                    || control is System.Windows.Forms.ToolStrip;
+                System.Drawing.Color target = useSurface ? surface : background;
+                if (control.BackColor != target)
+                {
+                    control.BackColor = target;
+                }
+
+                if (control.ForeColor != foreground)
+                {
+                    control.ForeColor = foreground;
+                }
+            }
+
+            private static void TrySetDarkTitleBar(IntPtr hwnd)
+            {
+                try
+                {
+                    int enabled = 1;
+                    if (NativeWindowApi.DwmSetWindowAttribute(hwnd, 20, ref enabled, 4) == 0)
+                    {
+                        return;
+                    }
+
+                    NativeWindowApi.DwmSetWindowAttribute(hwnd, 19, ref enabled, 4);
+                }
+                catch
+                {
+                    // A barra de título é opcional nesta prova.
                 }
             }
         }

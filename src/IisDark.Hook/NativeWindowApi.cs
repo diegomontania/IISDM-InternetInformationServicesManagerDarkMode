@@ -16,6 +16,11 @@ namespace IisDark.Hook
         internal const uint WineventOutOfContext = 0;
         internal const uint WmQuit = 0x0012;
         internal const uint WmGetText = 0x000D;
+        internal const uint WmCreate = 0x0001;
+        internal const uint WmPaint = 0x000F;
+        internal const uint WmEraseBkgnd = 0x0014;
+        internal const uint WmShowWindow = 0x0018;
+        internal const uint WmNcCreate = 0x0081;
         internal const uint WmNcDestroy = 0x0082;
         internal const uint GaParent = 1;
         internal const uint GwOwner = 4;
@@ -213,6 +218,13 @@ namespace IisDark.Hook
 
         [DllImport("user32.dll", EntryPoint = "RegisterWindowMessageW", SetLastError = true, CharSet = CharSet.Unicode)]
         internal static extern uint RegisterWindowMessage(string lpString);
+
+        [DllImport("dwmapi.dll")]
+        internal static extern int DwmSetWindowAttribute(
+            IntPtr hwnd,
+            int attribute,
+            ref int value,
+            int valueSize);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr OpenThread(uint dwDesiredAccess, bool bInheritHandle, uint dwThreadId);

@@ -18,6 +18,7 @@ namespace IisDark.TestHost
                 bool createSecondDomain = Array.IndexOf(args, "--second-domain") >= 0;
                 bool runWindowTest = Array.IndexOf(args, "--window-test") >= 0;
                 bool runEarlyThreadTest = Array.IndexOf(args, "--early-thread-test") >= 0;
+                bool runVisualTest = Array.IndexOf(args, "--visual-test") >= 0;
                 string reportPath = Environment.GetEnvironmentVariable("IISDARK_TESTHOST_REPORT");
                 string runId = Environment.GetEnvironmentVariable("IISDARK_RUN_ID") ?? string.Empty;
 
@@ -39,6 +40,12 @@ namespace IisDark.TestHost
                     earlyReport = RunEarlyThreadTest(runId);
                 }
 
+                VisualTestReport visualReport = null;
+                if (runVisualTest)
+                {
+                    visualReport = RunVisualTest(runId);
+                }
+
                 if (!string.IsNullOrEmpty(reportPath))
                 {
                     StringBuilder report = new StringBuilder();
@@ -49,6 +56,7 @@ namespace IisDark.TestHost
                     report.AppendLine("secondDomainCreated=" + createSecondDomain);
                     report.AppendLine("windowTest=" + runWindowTest);
                     report.AppendLine("earlyThreadTest=" + runEarlyThreadTest);
+                    report.AppendLine("visualTest=" + runVisualTest);
                     if (windowReport != null)
                     {
                         report.Append(windowReport.ToReportText());
@@ -56,6 +64,10 @@ namespace IisDark.TestHost
                     if (earlyReport != null)
                     {
                         report.Append(earlyReport.ToReportText());
+                    }
+                    if (visualReport != null)
+                    {
+                        report.Append(visualReport.ToReportText());
                     }
 
                     string temporaryPath = reportPath + ".tmp";
@@ -89,6 +101,181 @@ namespace IisDark.TestHost
                 }
 
                 return 1;
+            }
+        }
+
+        private static VisualTestReport RunVisualTest(string runId)
+        {
+            string tag = string.IsNullOrEmpty(runId)
+                ? Guid.NewGuid().ToString("N").Substring(0, 8)
+                : runId;
+            VisualTestReport result = new VisualTestReport
+            {
+                MainTitle = "IisDark Visual Main " + tag,
+                DialogTitle = "IisDark Visual Dialog " + tag,
+                Ready = HookRuntime.WaitUntilReady(5000)
+            };
+
+            Form main = null;
+            Form dialog = null;
+            System.Windows.Forms.Timer timer = null;
+            try
+            {
+                main = new Form
+                {
+                    Text = result.MainTitle,
+                    StartPosition = FormStartPosition.Manual,
+                    Location = new Point(140, 120),
+                    ClientSize = new Size(560, 360),
+                    BackColor = SystemColors.Control
+                };
+                Panel header = new Panel
+                {
+                    Location = new Point(24, 20),
+                    Size = new Size(512, 54),
+                    BackColor = SystemColors.Control
+                };
+                Label title = new Label
+                {
+                    Text = "IisDark — prova visual da janela principal",
+                    AutoSize = true,
+                    Location = new Point(8, 10),
+                    Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 13f, FontStyle.Bold)
+                };
+                Label instructions = new Label
+                {
+                    Text = "Uma janela comum, um painel, um texto, uma caixa e um botão.",
+                    AutoSize = true,
+                    Location = new Point(24, 96)
+                };
+                TextBox input = new TextBox
+                {
+                    Text = "Texto de exemplo",
+                    Location = new Point(24, 128),
+                    Width = 360
+                };
+                CheckBox check = new CheckBox
+                {
+                    Text = "Opção de exemplo",
+                    AutoSize = true,
+                    Location = new Point(24, 166)
+                };
+                Button open = new Button
+                {
+                    Text = "Abrir diálogo",
+                    Location = new Point(24, 208),
+                    Size = new Size(150, 32)
+                };
+                header.Controls.Add(title);
+                main.Controls.Add(header);
+                main.Controls.Add(instructions);
+                main.Controls.Add(input);
+                main.Controls.Add(check);
+                main.Controls.Add(open);
+
+                main.Shown += delegate
+                {
+                    result.MainHwnd = main.Handle;
+                    result.MainBounds = main.Bounds;
+                    result.MainClientBounds = main.RectangleToScreen(main.ClientRectangle);
+                };
+                main.Show();
+                result.MainHwnd = main.Handle;
+                result.MainBounds = main.Bounds;
+                result.MainClientBounds = main.RectangleToScreen(main.ClientRectangle);
+                PumpFor(900);
+
+                dialog = new Form
+                {
+                    Text = result.DialogTitle,
+                    StartPosition = FormStartPosition.Manual,
+                    Location = new Point(420, 270),
+                    ClientSize = new Size(400, 220),
+                    FormBorderStyle = FormBorderStyle.FixedDialog,
+                    MaximizeBox = false,
+                    MinimizeBox = false,
+                    ShowInTaskbar = false,
+                    BackColor = SystemColors.Control
+                };
+                dialog.Owner = main;
+                Label dialogLabel = new Label
+                {
+                    Text = "Diálogo representativo",
+                    AutoSize = true,
+                    Location = new Point(24, 24),
+                    Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 11f, FontStyle.Bold)
+                };
+                Label dialogText = new Label
+                {
+                    Text = "Os mesmos pontos de criação e pintura valem para diálogos.",
+                    AutoSize = true,
+                    Location = new Point(24, 68)
+                };
+                Button ok = new Button
+                {
+                    Text = "OK",
+                    Location = new Point(196, 156),
+                    Size = new Size(80, 30),
+                    DialogResult = DialogResult.OK
+                };
+                Button cancel = new Button
+                {
+                    Text = "Cancelar",
+                    Location = new Point(286, 156),
+                    Size = new Size(90, 30),
+                    DialogResult = DialogResult.Cancel
+                };
+                dialog.Controls.Add(dialogLabel);
+                dialog.Controls.Add(dialogText);
+                dialog.Controls.Add(ok);
+                dialog.Controls.Add(cancel);
+                dialog.AcceptButton = ok;
+                dialog.CancelButton = cancel;
+                dialog.Shown += delegate
+                {
+                    result.DialogHwnd = dialog.Handle;
+                    result.DialogBounds = dialog.Bounds;
+                    result.DialogClientBounds = dialog.RectangleToScreen(dialog.ClientRectangle);
+                    result.DialogShown = true;
+                };
+                timer = new System.Windows.Forms.Timer
+                {
+                    Interval = 1700
+                };
+                timer.Tick += delegate
+                {
+                    timer.Stop();
+                    dialog.Close();
+                };
+                timer.Start();
+                dialog.ShowDialog(main);
+                result.DialogClosed = true;
+                timer.Dispose();
+                timer = null;
+                PumpFor(450);
+                main.Close();
+                PumpFor(300);
+                result.MainClosed = true;
+                result.Shutdown = HookRuntime.Shutdown(5000);
+                return result;
+            }
+            catch (Exception exception)
+            {
+                result.Error = exception.ToString();
+                return result;
+            }
+            finally
+            {
+                try
+                {
+                    if (timer != null) timer.Dispose();
+                    if (dialog != null) dialog.Dispose();
+                    if (main != null) main.Dispose();
+                }
+                catch
+                {
+                    // O relatório de erro já pode ter sido preenchido.
+                }
             }
         }
 
@@ -455,6 +642,56 @@ namespace IisDark.TestHost
                 builder.AppendLine("earlyTestThreadExited=" + ThreadExited);
                 builder.AppendLine("earlyTestShutdown=" + Shutdown);
                 builder.AppendLine("earlyTestError=" + (Error ?? string.Empty));
+                return builder.ToString();
+            }
+        }
+
+        private sealed class VisualTestReport
+        {
+            internal string MainTitle;
+            internal string DialogTitle;
+            internal IntPtr MainHwnd;
+            internal IntPtr DialogHwnd;
+            internal Rectangle MainBounds;
+            internal Rectangle DialogBounds;
+            internal Rectangle MainClientBounds;
+            internal Rectangle DialogClientBounds;
+            internal bool Ready;
+            internal bool DialogShown;
+            internal bool DialogClosed;
+            internal bool MainClosed;
+            internal bool Shutdown;
+            internal string Error;
+
+            internal string ToReportText()
+            {
+                StringBuilder builder = new StringBuilder();
+                builder.AppendLine("visualTestMainTitle=" + MainTitle);
+                builder.AppendLine("visualTestDialogTitle=" + DialogTitle);
+                builder.AppendLine("visualTestMainHwnd=" + MainHwnd);
+                builder.AppendLine("visualTestDialogHwnd=" + DialogHwnd);
+                builder.AppendLine("visualTestMainX=" + MainBounds.X);
+                builder.AppendLine("visualTestMainY=" + MainBounds.Y);
+                builder.AppendLine("visualTestMainWidth=" + MainBounds.Width);
+                builder.AppendLine("visualTestMainHeight=" + MainBounds.Height);
+                builder.AppendLine("visualTestDialogX=" + DialogBounds.X);
+                builder.AppendLine("visualTestDialogY=" + DialogBounds.Y);
+                builder.AppendLine("visualTestDialogWidth=" + DialogBounds.Width);
+                builder.AppendLine("visualTestDialogHeight=" + DialogBounds.Height);
+                builder.AppendLine("visualTestMainClientX=" + MainClientBounds.X);
+                builder.AppendLine("visualTestMainClientY=" + MainClientBounds.Y);
+                builder.AppendLine("visualTestMainClientWidth=" + MainClientBounds.Width);
+                builder.AppendLine("visualTestMainClientHeight=" + MainClientBounds.Height);
+                builder.AppendLine("visualTestDialogClientX=" + DialogClientBounds.X);
+                builder.AppendLine("visualTestDialogClientY=" + DialogClientBounds.Y);
+                builder.AppendLine("visualTestDialogClientWidth=" + DialogClientBounds.Width);
+                builder.AppendLine("visualTestDialogClientHeight=" + DialogClientBounds.Height);
+                builder.AppendLine("visualTestReady=" + Ready);
+                builder.AppendLine("visualTestDialogShown=" + DialogShown);
+                builder.AppendLine("visualTestDialogClosed=" + DialogClosed);
+                builder.AppendLine("visualTestMainClosed=" + MainClosed);
+                builder.AppendLine("visualTestShutdown=" + Shutdown);
+                builder.AppendLine("visualTestError=" + (Error ?? string.Empty));
                 return builder.ToString();
             }
         }
