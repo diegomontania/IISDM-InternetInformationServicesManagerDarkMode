@@ -108,7 +108,8 @@ namespace IisDark.Tests
                     scenario.LauncherDirectory,
                     scenario.TargetPath,
                     typeof(CommandLineOptions).Assembly.GetName().Version,
-                    isElevated);
+                    isElevated,
+                    new[] { scenario.LauncherDirectory });
 
                 LauncherRunResult result = runner.Execute(themeRequested);
                 Assert.IsNotNull(result, "LauncherRunner.Execute retornou null.");
@@ -266,7 +267,7 @@ namespace IisDark.Tests
                     string hookDirectory = Path.Combine(LauncherDirectory, "hook");
                     Directory.CreateDirectory(hookDirectory);
                     File.Copy(TestPaths.HookAssembly, Path.Combine(hookDirectory, "IisDark.Hook.dll"));
-                    // Simula o GAC no domínio de sondagem, cujo ApplicationBase é o diretório do Launcher.
+                    // O teste passa este diretório como raiz permitida para simular a resolução do GAC.
                     File.Copy(TestPaths.HookAssembly, Path.Combine(LauncherDirectory, "IisDark.Hook.dll"));
                 }
 

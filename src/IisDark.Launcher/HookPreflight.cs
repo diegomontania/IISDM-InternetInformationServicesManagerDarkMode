@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace IisDark.Launcher
 {
@@ -12,7 +13,6 @@ namespace IisDark.Launcher
 
         internal string ResolvedLocation { get; set; }
 
-        internal string ApplicationBase { get; set; }
     }
 
     internal static class HookPreflight
@@ -20,11 +20,11 @@ namespace IisDark.Launcher
         internal static HookAvailability Check(
             string hookPath,
             Version expectedVersion,
-            string applicationBase)
+            string applicationBase,
+            string[] allowedResolutionRoots)
         {
             HookAvailability availability = new HookAvailability
             {
-                ApplicationBase = applicationBase,
                 IsAvailable = false
             };
 
@@ -84,10 +84,69 @@ namespace IisDark.Launcher
                 return availability;
             }
 
+            if (!IsLocationAllowed(result.Location, allowedResolutionRoots))
+            {
+                availability.Reason = "O Hook foi resolvido fora dos locais permitidos: "
+                    + (string.IsNullOrEmpty(result.Location) ? "<localização vazia>" : result.Location);
+                return availability;
+            }
+
             availability.IsAvailable = true;
             availability.ResolvedLocation = result.Location;
             availability.Reason = null;
             return availability;
+        }
+
+        internal static bool IsLocationAllowed(string location, string[] allowedResolutionRoots)
+        {
+            if (string.IsNullOrEmpty(location) || allowedResolutionRoots == null)
+            {
+                return false;
+            }
+
+            string fullLocation;
+            try
+            {
+                fullLocation = Path.GetFullPath(location);
+            }
+            catch
+            {
+                return false;
+            }
+
+            foreach (string root in allowedResolutionRoots)
+            {
+                if (string.IsNullOrEmpty(root))
+                {
+                    continue;
+                }
+
+                string fullRoot;
+                try
+                {
+                    fullRoot = Path.GetFullPath(root).TrimEnd(
+                        Path.DirectorySeparatorChar,
+                        Path.AltDirectorySeparatorChar);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (fullLocation.Equals(fullRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (fullLocation.StartsWith(
+                    fullRoot + Path.DirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

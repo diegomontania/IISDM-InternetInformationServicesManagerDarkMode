@@ -29,6 +29,9 @@ namespace IisDark.Tests
             Assert.AreEqual("X64", record["processArchitecture"]);
             Assert.IsTrue(record["clrVersion"].StartsWith("4.0.30319", StringComparison.Ordinal));
             Assert.IsTrue(record["frameworkDescription"].StartsWith(".NET Framework", StringComparison.Ordinal));
+            Assert.AreEqual("True", record["runtimeSupported"]);
+            Assert.IsTrue(record.ContainsKey("isElevated"));
+            Assert.IsTrue(record.ContainsKey("userName"));
             Assert.IsTrue(
                 record["processPath"].EndsWith("IisDark.TestHost.exe", StringComparison.OrdinalIgnoreCase),
                 "processPath=" + record["processPath"]);
@@ -64,12 +67,10 @@ namespace IisDark.Tests
             Assert.IsFalse(result.Report.ContainsKey("envAsmAfterClr") && result.Report["envAsmAfterClr"] == "True");
             Assert.AreEqual(runId, result.Report["runId"]);
 
-            if (File.Exists(result.HookLogPath))
-            {
-                Assert.IsFalse(
-                    File.ReadAllLines(result.HookLogPath).Any(line => line.Contains("runId=\"" + runId + "\"")),
-                    "O Hook não deveria ter sido carregado sem as variáveis de ambiente.");
-            }
+            Assert.AreEqual(
+                0,
+                FindRecords(runId).Count,
+                "O Hook não deveria ter sido carregado sem as variáveis de ambiente.");
         }
 
         private static HostResult RunTestHost(bool withManager, bool withSecondDomain, string runId)
@@ -125,23 +126,35 @@ namespace IisDark.Tests
 
         private static List<Dictionary<string, string>> ReadRecords(string runId)
         {
+            List<Dictionary<string, string>> records = FindRecords(runId);
+            if (records.Count == 0)
+            {
+                Assert.Fail("Nenhum registro com runId=" + runId + " foi encontrado.");
+            }
+
+            return records;
+        }
+
+        private static List<Dictionary<string, string>> FindRecords(string runId)
+        {
+            List<Dictionary<string, string>> matches = new List<Dictionary<string, string>>();
             string logDirectory = Path.GetDirectoryName(TestPaths.HookLogPath(0));
             if (!Directory.Exists(logDirectory))
             {
-                Assert.Fail("Diretório de logs do Hook não existe: " + logDirectory);
+                return matches;
             }
 
             foreach (string hookLog in Directory.GetFiles(logDirectory, "hook-*.log"))
             {
                 try
                 {
-                    List<Dictionary<string, string>> matches = File.ReadAllLines(hookLog)
-                        .Select(ParseLine)
-                        .Where(record => record.ContainsKey("runId") && record["runId"] == runId)
-                        .ToList();
-                    if (matches.Count > 0)
+                    foreach (string line in File.ReadAllLines(hookLog))
                     {
-                        return matches;
+                        Dictionary<string, string> record = ParseLine(line);
+                        if (record.ContainsKey("runId") && record["runId"] == runId)
+                        {
+                            matches.Add(record);
+                        }
                     }
                 }
                 catch (IOException)
@@ -150,8 +163,7 @@ namespace IisDark.Tests
                 }
             }
 
-            Assert.Fail("Nenhum registro com runId=" + runId + " foi encontrado.");
-            return null;
+            return matches;
         }
 
         private static Dictionary<string, string> ReadRecord(string runId)

@@ -28,8 +28,8 @@ namespace IisDark.Hook
 
             try
             {
-                Environment.SetEnvironmentVariable("APPDOMAIN_MANAGER_ASM", null);
-                Environment.SetEnvironmentVariable("APPDOMAIN_MANAGER_TYPE", null);
+                Environment.SetEnvironmentVariable(HookContract.AssemblyEnvironmentVariable, null);
+                Environment.SetEnvironmentVariable(HookContract.TypeEnvironmentVariable, null);
             }
             catch (Exception exception)
             {

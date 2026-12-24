@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Threading;
 using IisDark.Diagnostics;
 
@@ -16,6 +17,23 @@ namespace IisDark.Hook
             Dictionary<string, string> fields = new Dictionary<string, string>(StringComparer.Ordinal);
             string processPath = Safe(
                 () => NativeMethods.TryGetCurrentProcessPath() ?? "unavailable");
+            string userName = "unavailable";
+            string isElevated = "unavailable";
+            try
+            {
+                using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                {
+                    userName = identity.Name ?? string.Empty;
+                    isElevated = new WindowsPrincipal(identity)
+                        .IsInRole(WindowsBuiltInRole.Administrator)
+                        .ToString();
+                }
+            }
+            catch
+            {
+                // Os campos permanecem "unavailable" se o token não puder ser consultado.
+            }
+
             FileVersionInfo processVersion = null;
             if (!string.Equals(processPath, "unavailable", StringComparison.Ordinal))
             {
@@ -30,10 +48,14 @@ namespace IisDark.Hook
             }
 
             FileVersionInfo capturedVersion = processVersion;
+            string capturedUserName = userName;
+            string capturedIsElevated = isElevated;
             Add(fields, "pid", () => unchecked((int)NativeMethods.GetCurrentProcessId()).ToString(CultureInfo.InvariantCulture));
             Add(fields, "processPath", () => processPath);
             Add(fields, "processFileVersion", () => capturedVersion == null ? "unavailable" : capturedVersion.FileVersion);
             Add(fields, "processProductVersion", () => capturedVersion == null ? "unavailable" : capturedVersion.ProductVersion);
+            Add(fields, "userName", () => capturedUserName);
+            Add(fields, "isElevated", () => capturedIsElevated);
             Add(fields, "runId", () => Environment.GetEnvironmentVariable(HookContract.RunIdEnvironmentVariable) ?? "none");
             Add(fields, "domainId", () => AppDomain.CurrentDomain.Id.ToString(CultureInfo.InvariantCulture));
             Add(fields, "appDomain", () => AppDomain.CurrentDomain.FriendlyName);
@@ -46,6 +68,9 @@ namespace IisDark.Hook
             Add(fields, "synchronizationContextPresent", () => (SynchronizationContext.Current != null).ToString());
             Add(fields, "clrVersion", () => Environment.Version.ToString());
             Add(fields, "frameworkDescription", () => RuntimeInformation.FrameworkDescription);
+            Add(fields, "runtimeSupported", () => ClrCompatibility.IsSupported(
+                RuntimeInformation.FrameworkDescription,
+                Environment.Version.Major).ToString());
             Add(fields, "processArchitecture", () => RuntimeInformation.ProcessArchitecture.ToString());
             Add(fields, "osArchitecture", () => RuntimeInformation.OSArchitecture.ToString());
             Add(fields, "osDescription", () => RuntimeInformation.OSDescription);

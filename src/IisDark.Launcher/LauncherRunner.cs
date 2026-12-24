@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using IisDark.Diagnostics;
 
@@ -19,18 +20,21 @@ namespace IisDark.Launcher
         private readonly string targetDirectory;
         private readonly Version launcherVersion;
         private readonly bool isElevated;
+        private readonly string[] allowedHookLocationRoots;
 
         internal LauncherRunner(
             string launcherDirectory,
             string targetPath,
             Version launcherVersion,
-            bool isElevated)
+            bool isElevated,
+            string[] allowedHookLocationRoots = null)
         {
             this.launcherDirectory = Path.GetFullPath(launcherDirectory);
             this.targetPath = Path.GetFullPath(targetPath);
             this.targetDirectory = Path.GetDirectoryName(this.targetPath);
             this.launcherVersion = launcherVersion;
             this.isElevated = isElevated;
+            this.allowedHookLocationRoots = allowedHookLocationRoots ?? BuildDefaultAllowedRoots(this.targetDirectory);
         }
 
         internal LauncherRunResult Execute(bool themeRequested)
@@ -42,6 +46,7 @@ namespace IisDark.Launcher
                 { "launcherPath", typeof(LauncherRunner).Assembly.Location },
                 { "launcherVersion", launcherVersion == null ? string.Empty : launcherVersion.ToString() },
                 { "isElevated", isElevated.ToString() },
+                { "frameworkDescription", RuntimeInformation.FrameworkDescription },
                 { "targetPath", targetPath },
                 { "themeRequested", themeRequested.ToString() },
                 { "runId", runId }
@@ -70,36 +75,50 @@ namespace IisDark.Launcher
                     return Failure(themeRequested, runId, reason);
                 }
 
-                string peError;
-                if (!PeInspector.IsAmd64(targetPath, out peError))
+                if (!ClrCompatibility.IsSupported(
+                    RuntimeInformation.FrameworkDescription,
+                    Environment.Version.Major))
                 {
-                    fallbackReason = "InetMgr.exe não passou na validação x64: " + peError;
+                    fallbackReason = "Runtime incompatível com o Hook: "
+                        + RuntimeInformation.FrameworkDescription;
                 }
                 else
                 {
-                    string hookPath = Path.Combine(
-                        launcherDirectory,
-                        "hook",
-                        HookContract.AssemblySimpleName + ".dll");
-                    HookAvailability availability = HookPreflight.Check(hookPath, launcherVersion, launcherDirectory);
-                    Dictionary<string, string> preflightFields = new Dictionary<string, string>(StringComparer.Ordinal)
+                    string peError;
+                    if (!PeInspector.IsAmd64(targetPath, out peError))
                     {
-                        { "runId", runId },
-                        { "hookPath", hookPath },
-                        { "available", availability.IsAvailable.ToString() },
-                        { "reason", availability.Reason ?? string.Empty },
-                        { "resolvedLocation", availability.ResolvedLocation ?? string.Empty }
-                    };
-                    WriteLauncherEvent("hook-preflight", preflightFields);
-
-                    if (availability.IsAvailable)
-                    {
-                        themeEnabled = true;
-                        hook = availability.Hook;
+                        fallbackReason = "InetMgr.exe não passou na validação x64: " + peError;
                     }
                     else
                     {
-                        fallbackReason = availability.Reason ?? "Hook indisponível.";
+                        string hookPath = Path.Combine(
+                            launcherDirectory,
+                            "hook",
+                            HookContract.AssemblySimpleName + ".dll");
+                        HookAvailability availability = HookPreflight.Check(
+                            hookPath,
+                            launcherVersion,
+                            launcherDirectory,
+                            allowedHookLocationRoots);
+                        Dictionary<string, string> preflightFields = new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            { "runId", runId },
+                            { "hookPath", hookPath },
+                            { "available", availability.IsAvailable.ToString() },
+                            { "reason", availability.Reason ?? string.Empty },
+                            { "resolvedLocation", availability.ResolvedLocation ?? string.Empty }
+                        };
+                        WriteLauncherEvent("hook-preflight", preflightFields);
+
+                        if (availability.IsAvailable)
+                        {
+                            themeEnabled = true;
+                            hook = availability.Hook;
+                        }
+                        else
+                        {
+                            fallbackReason = availability.Reason ?? "Hook indisponível.";
+                        }
                     }
                 }
             }
@@ -245,6 +264,13 @@ namespace IisDark.Launcher
             }
 
             return false;
+        }
+
+        private static string[] BuildDefaultAllowedRoots(string targetDirectory)
+        {
+            string windowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string gacRoot = Path.Combine(windowsDirectory, "Microsoft.NET", "assembly");
+            return new[] { gacRoot, targetDirectory };
         }
 
         private static void WriteLauncherEvent(string eventName, Dictionary<string, string> fields)

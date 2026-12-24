@@ -6,9 +6,11 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\ClrCompatibility.cs" Link="ClrCompatibility.cs" />
     <Compile Include="..\Shared\DiagnosticLog.cs" Link="Diagnostics\DiagnosticLog.cs" />
     <Compile Include="..\Shared\HookContract.cs" Link="HookContract.cs" />
     <Compile Include="..\Shared\NativeMethods.cs" Link="Diagnostics\NativeMethods.cs" />
+    <Reference Include="System.Runtime.InteropServices.RuntimeInformation" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\IisDark.Hook\IisDark.Hook.csproj" ReferenceOutputAssembly="false" />
