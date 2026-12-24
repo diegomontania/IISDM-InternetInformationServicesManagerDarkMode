@@ -188,7 +188,8 @@ namespace IisDark.Hook
             IntPtr hwnd,
             uint threadId,
             string className,
-            string title)
+            string title,
+            IntPtr parent)
         {
             ProbeState existing;
             if (ProbesByHwnd.TryGetValue(hwnd, out existing))
@@ -201,6 +202,11 @@ namespace IisDark.Hook
                 if (!string.IsNullOrEmpty(title))
                 {
                     existing.Title = title;
+                }
+
+                if (parent != IntPtr.Zero)
+                {
+                    existing.IsChild = parent != NativeWindowApi.GetDesktopWindow();
                 }
             }
 
@@ -215,6 +221,11 @@ namespace IisDark.Hook
                 if (!string.IsNullOrEmpty(title))
                 {
                     timing.Title = title;
+                }
+
+                if (parent != IntPtr.Zero)
+                {
+                    timing.IsChild = parent != NativeWindowApi.GetDesktopWindow();
                 }
             }
 
@@ -314,8 +325,13 @@ namespace IisDark.Hook
                 }
 
                 ProbeState ignored;
-                ProbesById.TryRemove(removed.ProbeId, out ignored);
-                EnqueueProbeSummary(removed, stillExists);
+                bool retained = force && stillExists && removed.InstallSuccess && !removed.Completed;
+                if (!retained)
+                {
+                    ProbesById.TryRemove(removed.ProbeId, out ignored);
+                }
+
+                EnqueueProbeSummary(removed, stillExists, retained);
             }
 
             CollectTimingStates(force);
@@ -407,6 +423,7 @@ namespace IisDark.Hook
                 "messageHooksRemaining", MessageHooks.Count.ToString(CultureInfo.InvariantCulture),
                 "callWndHooksRemaining", CallWndHooks.Count.ToString(CultureInfo.InvariantCulture),
                 "probesRemaining", ProbesByHwnd.Count.ToString(CultureInfo.InvariantCulture),
+                "probeStatesRetained", ProbesById.Count.ToString(CultureInfo.InvariantCulture),
                 "callbackErrors", Volatile.Read(ref _callbackErrors).ToString(CultureInfo.InvariantCulture),
                 "reentrantCallbacks", Volatile.Read(ref _reentrantCallbacks).ToString(CultureInfo.InvariantCulture),
                 "callbacksInFlight", Volatile.Read(ref _callbacksInFlight).ToString(CultureInfo.InvariantCulture),
@@ -814,10 +831,8 @@ namespace IisDark.Hook
                 currentThreadId,
                 key => new ConcurrentQueue<PendingClassification>());
             PendingClassification task;
-            while (queue.TryDequeue(out task))
+            if (queue.TryDequeue(out task))
             {
-                byte ignored;
-                PendingWindows.TryRemove(task.Hwnd, out ignored);
                 try
                 {
                     ProcessClassification(task);
@@ -825,6 +840,11 @@ namespace IisDark.Hook
                 catch
                 {
                     Interlocked.Increment(ref _callbackErrors);
+                }
+                finally
+                {
+                    byte ignored;
+                    PendingWindows.TryRemove(task.Hwnd, out ignored);
                 }
             }
         }
@@ -1024,7 +1044,7 @@ namespace IisDark.Hook
 
         private static void AttemptResolution(ProbeState state, string phase)
         {
-            if (state == null || state.Resolution != "pending")
+            if (state == null || state.Finalized || state.Resolution != "pending")
             {
                 return;
             }
@@ -1099,10 +1119,10 @@ namespace IisDark.Hook
                             {
                                 if (!state.Completed)
                                 {
-                                    state.Completed = true;
+                                    bool removed = false;
                                     try
                                     {
-                                        state.RemovedInNcDestroy = NativeWindowApi.RemoveWindowSubclass(
+                                        removed = NativeWindowApi.RemoveWindowSubclass(
                                             hwnd,
                                             SharedSubclassProc,
                                             SubclassId);
@@ -1112,9 +1132,14 @@ namespace IisDark.Hook
                                         state.CallbackErrors++;
                                         Interlocked.Increment(ref _callbackErrors);
                                     }
+
+                                    state.RemovedInNcDestroy = removed;
+                                    state.Completed = true;
+                                    ProbeState ignored;
+                                    ProbesById.TryRemove(probeId, out ignored);
                                 }
                             }
-                            else if (state.Resolution == "pending")
+                            else if (state.Resolution == "pending" && !state.Finalized)
                             {
                                 AttemptResolution(state, label);
                             }
@@ -1146,8 +1171,9 @@ namespace IisDark.Hook
             }
         }
 
-        private static void EnqueueProbeSummary(ProbeState state, bool stillExists)
+        private static void EnqueueProbeSummary(ProbeState state, bool stillExists, bool retained)
         {
+            state.Finalized = true;
             string discoveryResult;
             if (state.Resolution == "control")
             {
@@ -1196,6 +1222,7 @@ namespace IisDark.Hook
                 "isChild", state.IsChild.ToString(),
                 "completedInSubclass", state.Completed.ToString(),
                 "removedInNcDestroy", state.RemovedInNcDestroy.ToString(),
+                "retainedForNcDestroy", retained.ToString(),
                 "windowStillExists", stillExists.ToString(),
                 "callbackErrors", state.CallbackErrors.ToString(CultureInfo.InvariantCulture));
         }
@@ -1318,6 +1345,7 @@ namespace IisDark.Hook
             internal string UserPaint;
             internal long CallbackErrors;
             internal volatile bool Completed;
+            internal volatile bool Finalized;
             internal bool RemovedInNcDestroy;
         }
 

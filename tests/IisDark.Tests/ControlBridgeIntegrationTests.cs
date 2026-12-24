@@ -27,6 +27,13 @@ namespace IisDark.Tests
             Assert.AreEqual("0", stopped["callbacksInFlight"]);
             Assert.AreEqual("0", stopped["messageHooksRemaining"]);
             Assert.AreEqual("0", stopped["probesRemaining"]);
+            Assert.IsTrue(
+                int.Parse(stopped["probeStatesRetained"]) > 0,
+                "Estados de probes vivos deveriam ficar retidos para o WM_NCDESTROY.");
+            Assert.IsTrue(
+                WithEvent(run.Records, "control-probe-summary").Any(
+                    summary => summary["retainedForNcDestroy"] == "True"),
+                "Nenhum probe vivo foi retido para remoção no WM_NCDESTROY.");
 
             List<Dictionary<string, string>> installedHooks = WithEvent(
                 run.Records,
@@ -98,6 +105,10 @@ namespace IisDark.Tests
                 Assert.AreEqual("True", summary["removedInNcDestroy"]);
                 Assert.AreEqual(summary["threadId"], summary["ownerThreadId"]);
                 Assert.IsTrue(int.Parse(summary["messagesObserved"]) > 0);
+                Assert.AreEqual(
+                    title == report["windowTestChildTitle"] ? "True" : "False",
+                    summary["isChild"],
+                    "isChild incorreto no resumo: " + title);
             }
 
             foreach (Dictionary<string, string> summary in WithEvent(run.Records, "control-probe-summary"))
@@ -147,6 +158,10 @@ namespace IisDark.Tests
                 Assert.AreEqual("subclass-lost", summary["discoveryResult"]);
                 Assert.AreEqual("none", summary["firstResolution"]);
                 Assert.IsTrue(summary["attemptedMessages"].Length > 0);
+                Assert.AreEqual(
+                    title == report["windowTestChildTitle"] ? "True" : "False",
+                    summary["isChild"],
+                    "isChild incorreto no resumo CBT: " + title);
             }
 
             Dictionary<string, string> childSummary = Single(
@@ -212,6 +227,7 @@ namespace IisDark.Tests
             Assert.AreEqual("System.Windows.Forms.Form", main["controlType"]);
             Assert.IsTrue(main["messageSequence"].Contains("WM_NCCREATE"));
             Assert.IsTrue(int.Parse(main["messagesObserved"]) >= 2);
+            Assert.AreEqual("False", main["isChild"]);
 
             Dictionary<string, string> child = Single(
                 run.Records,
@@ -221,6 +237,7 @@ namespace IisDark.Tests
             Assert.IsTrue(child["firstSuccessMessage"] != "none");
             Assert.IsTrue(child["messageSequence"].Contains("WM_NCCREATE"));
             Assert.AreEqual("System.Windows.Forms.Button", child["controlType"]);
+            Assert.AreEqual("True", child["isChild"]);
 
             Assert.IsTrue(
                 WithEvent(run.Records, "fromhandle-timing-summary").Any(

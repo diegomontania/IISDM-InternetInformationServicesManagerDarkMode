@@ -719,7 +719,8 @@ namespace IisDark.Hook
                     raw.Hwnd,
                     threadId,
                     metadata == null ? raw.ClassName : metadata.ClassName,
-                    metadata == null ? raw.Title : metadata.Title);
+                    metadata == null ? raw.Title : metadata.Title,
+                    metadata == null ? raw.Parent : metadata.Parent);
             }
             else if (raw.Kind == WindowEventKind.Destroy)
             {
@@ -1009,11 +1010,18 @@ namespace IisDark.Hook
 
                                     if (raw.HasMetadata)
                                     {
-                                        ControlBridge.TryInstallAtCreate(
-                                            raw.Hwnd,
-                                            raw.ThreadId,
-                                            raw.ClassName,
-                                            raw.Title);
+                                        try
+                                        {
+                                            ControlBridge.TryInstallAtCreate(
+                                                raw.Hwnd,
+                                                raw.ThreadId,
+                                                raw.ClassName,
+                                                raw.Title);
+                                        }
+                                        catch
+                                        {
+                                            Interlocked.Increment(ref _callbackErrors);
+                                        }
                                     }
                                 }
 
