@@ -18,7 +18,6 @@ keys/*.snk
 
 # Local working notes
 .scratch/
-*.log
 
 # OS files
 Thumbs.db
