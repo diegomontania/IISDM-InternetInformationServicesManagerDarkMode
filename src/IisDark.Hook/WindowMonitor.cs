@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using IisDark.Diagnostics;
 using CbtProc = IisDark.Hook.NativeWindowApi.CbtProc;
@@ -63,6 +65,11 @@ namespace IisDark.Hook
         internal WindowEventSource Source;
         internal IntPtr Hwnd;
         internal uint ThreadId;
+        internal string ClassName;
+        internal string Title;
+        internal IntPtr Parent;
+        internal IntPtr Owner;
+        internal bool HasMetadata;
     }
 
     internal static class WindowMonitor
@@ -75,6 +82,8 @@ namespace IisDark.Hook
             new Dictionary<uint, ThreadHookRegistration>();
         private static readonly Dictionary<IntPtr, WindowSnapshot> WindowCache =
             new Dictionary<IntPtr, WindowSnapshot>();
+        private static readonly Dictionary<IntPtr, DateTime> DestroyedAtUtc =
+            new Dictionary<IntPtr, DateTime>();
 
         private static int _started;
         private static int _shutdownStarted;
@@ -90,6 +99,7 @@ namespace IisDark.Hook
         private static ManualResetEvent _monitorReady;
         private static ManualResetEvent _monitorStopped;
         private static ManualResetEvent _workerStopped;
+        private static ManualResetEvent _shutdownCompleted;
         private static AutoResetEvent _hasEvents;
         private static ConcurrentQueue<RawWindowEvent> _queue;
         private static int _queueCount;
@@ -99,9 +109,13 @@ namespace IisDark.Hook
         private static long _droppedAfterShutdown;
         private static long _callbackErrors;
         private static long _reentrantCallbacks;
+        private static int _callbacksInFlight;
 
         [ThreadStatic]
         private static bool _insideCbtCallback;
+
+        [ThreadStatic]
+        private static bool _insideWinEventCallback;
 
         internal static bool IsRunning
         {
@@ -136,10 +150,12 @@ namespace IisDark.Hook
                 Interlocked.Exchange(ref _droppedAfterShutdown, 0);
                 Interlocked.Exchange(ref _callbackErrors, 0);
                 Interlocked.Exchange(ref _reentrantCallbacks, 0);
+                Interlocked.Exchange(ref _callbacksInFlight, 0);
                 _hasEvents = new AutoResetEvent(false);
                 _monitorReady = new ManualResetEvent(false);
                 _monitorStopped = new ManualResetEvent(false);
                 _workerStopped = new ManualResetEvent(false);
+                _shutdownCompleted = new ManualResetEvent(false);
                 _monitorThreadId = 0;
                 _winEventHook = IntPtr.Zero;
                 _winEventProc = null;
@@ -149,6 +165,7 @@ namespace IisDark.Hook
                 }
 
                 WindowCache.Clear();
+                DestroyedAtUtc.Clear();
                 _workerThread = new Thread(WorkerThreadProc)
                 {
                     IsBackground = true,
@@ -217,8 +234,8 @@ namespace IisDark.Hook
 
             if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0)
             {
-                ManualResetEvent existingWorker = _workerStopped;
-                return existingWorker != null && existingWorker.WaitOne(timeoutMilliseconds);
+                ManualResetEvent completed = _shutdownCompleted;
+                return completed != null && completed.WaitOne(timeoutMilliseconds);
             }
 
             if (Volatile.Read(ref _started) == 0)
@@ -227,10 +244,11 @@ namespace IisDark.Hook
             }
 
             bool success = true;
+            Stopwatch stopwatch = Stopwatch.StartNew();
             try
             {
                 ManualResetEvent ready = _monitorReady;
-                if (ready != null && !ready.WaitOne(timeoutMilliseconds))
+                if (ready != null && !ready.WaitOne(Remaining(timeoutMilliseconds, stopwatch)))
                 {
                     success = false;
                 }
@@ -250,7 +268,7 @@ namespace IisDark.Hook
                 }
 
                 ManualResetEvent monitorStopped = _monitorStopped;
-                if (monitorStopped == null || !monitorStopped.WaitOne(timeoutMilliseconds))
+                if (monitorStopped == null || !monitorStopped.WaitOne(Remaining(timeoutMilliseconds, stopwatch)))
                 {
                     success = false;
                 }
@@ -263,7 +281,7 @@ namespace IisDark.Hook
                 }
 
                 ManualResetEvent workerStopped = _workerStopped;
-                if (workerStopped == null || !workerStopped.WaitOne(timeoutMilliseconds))
+                if (workerStopped == null || !workerStopped.WaitOne(Remaining(timeoutMilliseconds, stopwatch)))
                 {
                     success = false;
                 }
@@ -274,7 +292,22 @@ namespace IisDark.Hook
                 success = false;
             }
 
+            if (success)
+            {
+                ManualResetEvent completed = _shutdownCompleted;
+                if (completed != null)
+                {
+                    completed.Set();
+                }
+            }
+
             return success;
+        }
+
+        private static int Remaining(int timeoutMilliseconds, Stopwatch stopwatch)
+        {
+            long remaining = timeoutMilliseconds - stopwatch.ElapsedMilliseconds;
+            return remaining > 0 ? (int)remaining : 0;
         }
 
         private static void OnProcessExit(object sender, EventArgs e)
@@ -418,6 +451,15 @@ namespace IisDark.Hook
 
                 try
                 {
+                    WaitForCallbacksInFlight(1000);
+                }
+                catch (Exception exception)
+                {
+                    LogError("wait-for-callbacks", exception);
+                }
+
+                try
+                {
                     DrainQueue();
                 }
                 catch (Exception exception)
@@ -431,6 +473,20 @@ namespace IisDark.Hook
                 {
                     stopped.Set();
                 }
+            }
+        }
+
+        private static void WaitForCallbacksInFlight(int timeoutMilliseconds)
+        {
+            int attempts = timeoutMilliseconds / 10;
+            for (int attempt = 0; attempt < attempts; attempt++)
+            {
+                if (Volatile.Read(ref _callbacksInFlight) == 0)
+                {
+                    return;
+                }
+
+                Thread.Sleep(10);
             }
         }
 
@@ -523,22 +579,45 @@ namespace IisDark.Hook
 
         private static void HandleWindowEvent(RawWindowEvent raw)
         {
+            PurgeDestroyedCache();
             WindowSnapshot snapshot;
             string captureError;
             bool live = WindowInspector.TryCapture(raw.Hwnd, out snapshot, out captureError);
             WindowSnapshot cached;
             bool fromCache = false;
+            bool fromCallback = false;
             WindowSnapshot metadata = null;
 
             if (live)
             {
                 WindowCache[raw.Hwnd] = snapshot;
+                DestroyedAtUtc.Remove(raw.Hwnd);
                 metadata = snapshot;
             }
             else if (WindowCache.TryGetValue(raw.Hwnd, out cached))
             {
                 metadata = cached;
                 fromCache = true;
+            }
+            else if (raw.Source == WindowEventSource.Cbt
+                && raw.Kind == WindowEventKind.Create
+                && raw.HasMetadata)
+            {
+                WindowSnapshot callbackSnapshot = new WindowSnapshot
+                {
+                    Hwnd = raw.Hwnd,
+                    ProcessId = _processId,
+                    ThreadId = raw.ThreadId,
+                    ClassName = raw.ClassName ?? string.Empty,
+                    Title = raw.Title ?? string.Empty,
+                    TitleRetrieved = true,
+                    Parent = raw.Parent,
+                    Owner = raw.Owner
+                };
+                WindowCache[raw.Hwnd] = callbackSnapshot;
+                DestroyedAtUtc.Remove(raw.Hwnd);
+                metadata = callbackSnapshot;
+                fromCallback = true;
             }
 
             uint threadId = metadata != null ? metadata.ThreadId : raw.ThreadId;
@@ -593,7 +672,7 @@ namespace IisDark.Hook
                 "title", metadata == null ? string.Empty : metadata.Title,
                 "parent", metadata == null ? string.Empty : Hex(metadata.Parent),
                 "owner", metadata == null ? string.Empty : Hex(metadata.Owner),
-                "metadataSource", live ? "live" : fromCache ? "cache" : "unavailable",
+                "metadataSource", live ? "live" : fromCache ? "cache" : fromCallback ? "callback" : "unavailable",
                 "metadataAvailable", (metadata != null).ToString(),
                 "titleRetrieved", metadata == null ? "False" : metadata.TitleRetrieved.ToString());
 
@@ -612,6 +691,48 @@ namespace IisDark.Hook
             }
 
             LogEvent(eventName, fields);
+
+            if (raw.Kind == WindowEventKind.Destroy)
+            {
+                DestroyedAtUtc[raw.Hwnd] = DateTime.UtcNow;
+            }
+            else if (raw.Kind == WindowEventKind.Create || raw.Kind == WindowEventKind.Observe)
+            {
+                DestroyedAtUtc.Remove(raw.Hwnd);
+            }
+        }
+
+        private static void PurgeDestroyedCache()
+        {
+            if (DestroyedAtUtc.Count == 0)
+            {
+                return;
+            }
+
+            DateTime cutoff = DateTime.UtcNow.AddSeconds(-2);
+            List<IntPtr> expired = null;
+            foreach (KeyValuePair<IntPtr, DateTime> entry in DestroyedAtUtc)
+            {
+                if (entry.Value <= cutoff)
+                {
+                    if (expired == null)
+                    {
+                        expired = new List<IntPtr>();
+                    }
+                    expired.Add(entry.Key);
+                }
+            }
+
+            if (expired == null)
+            {
+                return;
+            }
+
+            foreach (IntPtr hwnd in expired)
+            {
+                DestroyedAtUtc.Remove(hwnd);
+                WindowCache.Remove(hwnd);
+            }
         }
 
         private static bool InstallCbtHookForThread(uint threadId, string reason)
@@ -624,13 +745,21 @@ namespace IisDark.Hook
             bool attempted = false;
             bool success = false;
             int installError = 0;
+            ThreadHookRegistration stale = null;
             try
             {
                 lock (HooksLock)
                 {
-                    if (ThreadHooks.ContainsKey(threadId))
+                    ThreadHookRegistration existing;
+                    if (ThreadHooks.TryGetValue(threadId, out existing))
                     {
-                        return true;
+                        if (NativeWindowApi.IsThreadAlive(threadId))
+                        {
+                            return true;
+                        }
+
+                        ThreadHooks.Remove(threadId);
+                        stale = existing;
                     }
 
                     if (Volatile.Read(ref _shutdownStarted) != 0)
@@ -639,10 +768,9 @@ namespace IisDark.Hook
                     }
 
                     attempted = true;
-                    CbtProc procedure = SharedCbtProc;
                     IntPtr hook = NativeWindowApi.SetWindowsHookEx(
                         NativeWindowApi.WhCbt,
-                        procedure,
+                        SharedCbtProc,
                         IntPtr.Zero,
                         threadId);
                     if (hook == IntPtr.Zero)
@@ -654,8 +782,7 @@ namespace IisDark.Hook
                         ThreadHooks[threadId] = new ThreadHookRegistration
                         {
                             ThreadId = threadId,
-                            Handle = hook,
-                            Procedure = procedure
+                            Handle = hook
                         };
                         success = true;
                     }
@@ -664,6 +791,33 @@ namespace IisDark.Hook
             catch (Exception exception)
             {
                 LogError("set-windows-hook-ex", exception);
+            }
+
+            if (stale != null)
+            {
+                bool removed = false;
+                int removeError = 0;
+                try
+                {
+                    removed = NativeWindowApi.UnhookWindowsHookEx(stale.Handle);
+                    if (!removed)
+                    {
+                        removeError = Marshal.GetLastWin32Error();
+                    }
+                }
+                catch (Exception exception)
+                {
+                    LogError("unhook-stale-hook", exception);
+                }
+
+                LogEvent(
+                    "thread-hook-removed",
+                    Fields(
+                        "pid", _processId.ToString(CultureInfo.InvariantCulture),
+                        "threadId", threadId.ToString(CultureInfo.InvariantCulture),
+                        "reason", "thread-exited",
+                        "success", removed.ToString(),
+                        "win32Error", removeError.ToString(CultureInfo.InvariantCulture)));
             }
 
             if (attempted)
@@ -731,6 +885,7 @@ namespace IisDark.Hook
                     "droppedAfterShutdown", Interlocked.Read(ref _droppedAfterShutdown).ToString(CultureInfo.InvariantCulture),
                     "callbackErrors", Interlocked.Read(ref _callbackErrors).ToString(CultureInfo.InvariantCulture),
                     "reentrantCallbacks", Interlocked.Read(ref _reentrantCallbacks).ToString(CultureInfo.InvariantCulture),
+                    "callbacksInFlight", Volatile.Read(ref _callbacksInFlight).ToString(CultureInfo.InvariantCulture),
                     "remainingQueue", Volatile.Read(ref _queueCount).ToString(CultureInfo.InvariantCulture)));
         }
 
@@ -771,53 +926,85 @@ namespace IisDark.Hook
 
         private static IntPtr CbtCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
+            Interlocked.Increment(ref _callbacksInFlight);
             try
             {
-                if (nCode == NativeWindowApi.HcbtCreateWnd
-                    || nCode == NativeWindowApi.HcbtDestroyWnd)
+                try
                 {
-                    if (_insideCbtCallback)
+                    bool isCreate = nCode == NativeWindowApi.HcbtCreateWnd;
+                    bool isDestroy = nCode == NativeWindowApi.HcbtDestroyWnd;
+                    if (isCreate || isDestroy)
                     {
-                        Interlocked.Increment(ref _reentrantCallbacks);
-                    }
-                    else
-                    {
-                        _insideCbtCallback = true;
-                        try
+                        if (_insideCbtCallback)
                         {
-                            Enqueue(new RawWindowEvent
+                            Interlocked.Increment(ref _reentrantCallbacks);
+                        }
+                        else
+                        {
+                            _insideCbtCallback = true;
+                            try
                             {
-                                Kind = nCode == NativeWindowApi.HcbtCreateWnd
-                                    ? WindowEventKind.Create
-                                    : WindowEventKind.Destroy,
-                                Source = WindowEventSource.Cbt,
-                                Hwnd = wParam
-                            });
-                        }
-                        catch
-                        {
-                            Interlocked.Increment(ref _callbackErrors);
-                        }
-                        finally
-                        {
-                            _insideCbtCallback = false;
+                                RawWindowEvent raw = new RawWindowEvent
+                                {
+                                    Kind = isCreate ? WindowEventKind.Create : WindowEventKind.Destroy,
+                                    Source = WindowEventSource.Cbt,
+                                    Hwnd = wParam,
+                                    ThreadId = NativeMethods.GetCurrentThreadId()
+                                };
+
+                                if (isCreate)
+                                {
+                                    string className;
+                                    string title;
+                                    IntPtr parent;
+                                    IntPtr owner;
+                                    if (TryCaptureCallbackCreate(
+                                        wParam,
+                                        lParam,
+                                        out className,
+                                        out title,
+                                        out parent,
+                                        out owner))
+                                    {
+                                        raw.ClassName = className;
+                                        raw.Title = title;
+                                        raw.Parent = parent;
+                                        raw.Owner = owner;
+                                        raw.HasMetadata = true;
+                                    }
+                                }
+
+                                Enqueue(raw);
+                            }
+                            catch
+                            {
+                                Interlocked.Increment(ref _callbackErrors);
+                            }
+                            finally
+                            {
+                                _insideCbtCallback = false;
+                            }
                         }
                     }
                 }
-            }
-            catch
-            {
-                Interlocked.Increment(ref _callbackErrors);
-            }
+                catch
+                {
+                    Interlocked.Increment(ref _callbackErrors);
+                }
 
-            try
-            {
-                return NativeWindowApi.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+                try
+                {
+                    return NativeWindowApi.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+                }
+                catch
+                {
+                    Interlocked.Increment(ref _callbackErrors);
+                    return IntPtr.Zero;
+                }
             }
-            catch
+            finally
             {
-                Interlocked.Increment(ref _callbackErrors);
-                return IntPtr.Zero;
+                Interlocked.Decrement(ref _callbacksInFlight);
             }
         }
 
@@ -830,35 +1017,163 @@ namespace IisDark.Hook
             uint idEventThread,
             uint dwmsEventTime)
         {
+            Interlocked.Increment(ref _callbacksInFlight);
             try
             {
-                if (hwnd == IntPtr.Zero
-                    || idObject != NativeWindowApi.ObjidWindow
-                    || idChild != NativeWindowApi.ChildIdSelf)
+                if (_insideWinEventCallback)
                 {
+                    Interlocked.Increment(ref _reentrantCallbacks);
                     return;
                 }
 
-                if (eventType != NativeWindowApi.EventObjectCreate
-                    && eventType != NativeWindowApi.EventObjectDestroy)
+                _insideWinEventCallback = true;
+                try
                 {
-                    return;
+                    if (hwnd == IntPtr.Zero
+                        || idObject != NativeWindowApi.ObjidWindow
+                        || idChild != NativeWindowApi.ChildIdSelf)
+                    {
+                        return;
+                    }
+
+                    if (eventType != NativeWindowApi.EventObjectCreate
+                        && eventType != NativeWindowApi.EventObjectDestroy)
+                    {
+                        return;
+                    }
+
+                    Enqueue(new RawWindowEvent
+                    {
+                        Kind = eventType == NativeWindowApi.EventObjectCreate
+                            ? WindowEventKind.Create
+                            : WindowEventKind.Destroy,
+                        Source = WindowEventSource.WinEvent,
+                        Hwnd = hwnd,
+                        ThreadId = idEventThread
+                    });
+                }
+                catch
+                {
+                    Interlocked.Increment(ref _callbackErrors);
+                }
+                finally
+                {
+                    _insideWinEventCallback = false;
+                }
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _callbacksInFlight);
+            }
+        }
+
+        private static bool TryCaptureCallbackCreate(
+            IntPtr hwnd,
+            IntPtr lParam,
+            out string className,
+            out string title,
+            out IntPtr parent,
+            out IntPtr owner)
+        {
+            className = null;
+            title = null;
+            parent = IntPtr.Zero;
+            owner = IntPtr.Zero;
+            try
+            {
+                if (hwnd == IntPtr.Zero || lParam == IntPtr.Zero)
+                {
+                    return false;
                 }
 
-                Enqueue(new RawWindowEvent
+                CbtCreateWndData createData = (CbtCreateWndData)Marshal.PtrToStructure(
+                    lParam,
+                    typeof(CbtCreateWndData));
+                if (createData.Lpcs != IntPtr.Zero)
                 {
-                    Kind = eventType == NativeWindowApi.EventObjectCreate
-                        ? WindowEventKind.Create
-                        : WindowEventKind.Destroy,
-                    Source = WindowEventSource.WinEvent,
-                    Hwnd = hwnd,
-                    ThreadId = idEventThread
-                });
+                    CreateStructData createStruct = (CreateStructData)Marshal.PtrToStructure(
+                        createData.Lpcs,
+                        typeof(CreateStructData));
+                    parent = createStruct.HwndParent;
+                    title = ReadUnicodeString(createStruct.LpszName, 512);
+                }
+
+                StringBuilder classBuilder = new StringBuilder(256);
+                if (NativeWindowApi.GetClassName(hwnd, classBuilder, classBuilder.Capacity) > 0)
+                {
+                    className = classBuilder.ToString();
+                }
+
+                owner = NativeWindowApi.GetWindow(hwnd, NativeWindowApi.GwOwner);
+                if (string.IsNullOrEmpty(className)
+                    && string.IsNullOrEmpty(title)
+                    && parent == IntPtr.Zero
+                    && owner == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                className = className ?? string.Empty;
+                title = title ?? string.Empty;
+                return true;
             }
             catch
             {
-                Interlocked.Increment(ref _callbackErrors);
+                return false;
             }
+        }
+
+        private static string ReadUnicodeString(IntPtr pointer, int maxCharacters)
+        {
+            if (pointer == IntPtr.Zero)
+            {
+                return string.Empty;
+            }
+
+            long address = pointer.ToInt64();
+            if (address > 0 && address < 0x10000)
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                string value = Marshal.PtrToStringUni(pointer);
+                if (string.IsNullOrEmpty(value))
+                {
+                    return string.Empty;
+                }
+
+                return value.Length > maxCharacters ? value.Substring(0, maxCharacters) : value;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CbtCreateWndData
+        {
+            internal IntPtr HwndInsertAfter;
+            internal IntPtr Lpcs;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CreateStructData
+        {
+            internal IntPtr LpCreateParams;
+            internal IntPtr HInstance;
+            internal IntPtr HMenu;
+            internal IntPtr HwndParent;
+            internal int Cy;
+            internal int Cx;
+            internal int Y;
+            internal int X;
+            internal int Style;
+            internal IntPtr LpszName;
+            internal IntPtr LpszClass;
+            internal int DwExStyle;
         }
 
         private static Dictionary<string, string> Fields(params string[] pairs)
@@ -936,7 +1251,6 @@ namespace IisDark.Hook
         {
             internal uint ThreadId;
             internal IntPtr Handle;
-            internal CbtProc Procedure;
         }
     }
 }

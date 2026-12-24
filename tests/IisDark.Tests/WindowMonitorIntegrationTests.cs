@@ -46,6 +46,28 @@ namespace IisDark.Tests
                 Assert.IsTrue(records.Count > 0, "Nenhum registro do monitor para o runId.");
                 Assert.AreEqual(0, WithEvent(records, "window-monitor-error").Count);
                 Assert.AreEqual(0, WithEvent(records, "hook-error").Count);
+                foreach (Dictionary<string, string> created in WithEvent(records, "window-created"))
+                {
+                    if (created["source"] != "cbt")
+                    {
+                        continue;
+                    }
+
+                    Assert.AreEqual("True", created["metadataAvailable"], "Create CBT sem metadados: " + created["hwnd"]);
+                    Assert.IsTrue(created["threadId"] != "0", "Create CBT sem TID: " + created["hwnd"]);
+                    Assert.IsTrue(created["class"].Length > 0, "Create CBT sem classe: " + created["hwnd"]);
+                }
+
+                foreach (Dictionary<string, string> destroyed in WithEvent(records, "window-destroyed"))
+                {
+                    if (destroyed["source"] != "cbt")
+                    {
+                        continue;
+                    }
+
+                    Assert.AreEqual("True", destroyed["metadataAvailable"], "Destroy CBT sem metadados: " + destroyed["hwnd"]);
+                    Assert.IsTrue(destroyed["threadId"] != "0", "Destroy CBT sem TID: " + destroyed["hwnd"]);
+                }
 
                 List<Dictionary<string, string>> started = WithEvent(records, "window-monitor-started");
                 Assert.AreEqual(1, started.Count, "O monitor deveria iniciar uma única vez.");
@@ -178,6 +200,54 @@ namespace IisDark.Tests
                 Assert.AreEqual(0, exitCode, standardError);
                 List<Dictionary<string, string>> records = LogRecords.ForRun(runId);
                 Assert.AreEqual(1, WithEvent(records, "window-monitor-started").Count);
+            }
+            finally
+            {
+                TestPaths.DeleteDirectoryQuietly(reportDirectory);
+            }
+        }
+
+        public static void WindowMonitor_RecordsRemovalAttemptForExitedThread()
+        {
+            string runId = Guid.NewGuid().ToString("N");
+            string reportDirectory = TestPaths.CreateTemporaryDirectory();
+            string reportPath = Path.Combine(reportDirectory, "report.txt");
+            try
+            {
+                string standardError;
+                int exitCode = RunHost(runId, reportPath, "--early-thread-test", out standardError);
+                Assert.AreEqual(0, exitCode, standardError);
+                Dictionary<string, string> report = TestPaths.ReadKeyValueFile(reportPath);
+                Assert.AreEqual("True", report["earlyThreadTest"]);
+                Assert.AreEqual("True", report["earlyTestReady"]);
+                Assert.AreEqual("True", report["earlyTestThreadExited"]);
+                Assert.AreEqual("True", report["earlyTestShutdown"]);
+                Assert.AreEqual(string.Empty, report["earlyTestError"]);
+
+                string title = report["earlyTestTitle"];
+                List<Dictionary<string, string>> records = LogRecords.ForRun(runId);
+                Dictionary<string, string> created = Single(
+                    records,
+                    record => Event(record) == "window-created" && record["title"] == title);
+                string threadId = created["threadId"];
+                Assert.IsTrue(threadId != "0");
+                Assert.IsTrue(
+                    records.Any(
+                        record => Event(record) == "thread-hook-installed"
+                            && record["threadId"] == threadId
+                            && record["success"] == "True"),
+                    "O hook não foi instalado na thread que depois encerrou.");
+                Assert.IsTrue(
+                    records.Any(
+                        record => Event(record) == "thread-hook-removed" && record["threadId"] == threadId),
+                    "Não houve tentativa registrada de remover o hook da thread encerrada.");
+                Assert.AreEqual(0, WithEvent(records, "window-monitor-error").Count);
+                Dictionary<string, string> stopped = Single(
+                    records,
+                    record => Event(record) == "window-monitor-stopped");
+                Assert.AreEqual("0", stopped["callbackErrors"]);
+                Assert.AreEqual("0", stopped["callbacksInFlight"]);
+                Assert.AreEqual("0", stopped["remainingQueue"]);
             }
             finally
             {

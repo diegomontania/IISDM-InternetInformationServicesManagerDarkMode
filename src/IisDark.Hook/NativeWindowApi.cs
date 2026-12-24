@@ -21,6 +21,8 @@ namespace IisDark.Hook
         internal const int ObjidWindow = 0;
         internal const int ChildIdSelf = 0;
         internal const uint PmNoRemove = 0;
+        private const uint ThreadSynchronize = 0x00100000;
+        private const int ErrorInvalidParameter = 87;
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct Msg
@@ -134,5 +136,32 @@ namespace IisDark.Hook
             uint msg,
             IntPtr wParam,
             IntPtr lParam);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenThread(uint dwDesiredAccess, bool bInheritHandle, uint dwThreadId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        internal static bool IsThreadAlive(uint threadId)
+        {
+            IntPtr handle = OpenThread(ThreadSynchronize, false, threadId);
+            if (handle == IntPtr.Zero)
+            {
+                return Marshal.GetLastWin32Error() != ErrorInvalidParameter;
+            }
+
+            try
+            {
+                return WaitForSingleObject(handle, 0) != 0;
+            }
+            finally
+            {
+                CloseHandle(handle);
+            }
+        }
     }
 }

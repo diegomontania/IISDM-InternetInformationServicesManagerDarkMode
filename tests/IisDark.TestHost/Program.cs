@@ -17,6 +17,7 @@ namespace IisDark.TestHost
             {
                 bool createSecondDomain = Array.IndexOf(args, "--second-domain") >= 0;
                 bool runWindowTest = Array.IndexOf(args, "--window-test") >= 0;
+                bool runEarlyThreadTest = Array.IndexOf(args, "--early-thread-test") >= 0;
                 string reportPath = Environment.GetEnvironmentVariable("IISDARK_TESTHOST_REPORT");
                 string runId = Environment.GetEnvironmentVariable("IISDARK_RUN_ID") ?? string.Empty;
 
@@ -32,6 +33,12 @@ namespace IisDark.TestHost
                     windowReport = RunWindowTest(runId);
                 }
 
+                EarlyThreadTestReport earlyReport = null;
+                if (runEarlyThreadTest)
+                {
+                    earlyReport = RunEarlyThreadTest(runId);
+                }
+
                 if (!string.IsNullOrEmpty(reportPath))
                 {
                     StringBuilder report = new StringBuilder();
@@ -41,9 +48,14 @@ namespace IisDark.TestHost
                     report.AppendLine("runId=" + runId);
                     report.AppendLine("secondDomainCreated=" + createSecondDomain);
                     report.AppendLine("windowTest=" + runWindowTest);
+                    report.AppendLine("earlyThreadTest=" + runEarlyThreadTest);
                     if (windowReport != null)
                     {
                         report.Append(windowReport.ToReportText());
+                    }
+                    if (earlyReport != null)
+                    {
+                        report.Append(earlyReport.ToReportText());
                     }
 
                     string temporaryPath = reportPath + ".tmp";
@@ -78,6 +90,76 @@ namespace IisDark.TestHost
 
                 return 1;
             }
+        }
+
+        private static EarlyThreadTestReport RunEarlyThreadTest(string runId)
+        {
+            string tag = string.IsNullOrEmpty(runId)
+                ? Guid.NewGuid().ToString("N").Substring(0, 8)
+                : runId;
+            EarlyThreadTestReport result = new EarlyThreadTestReport
+            {
+                Title = "IisDark Early " + tag,
+                Ready = HookRuntime.WaitUntilReady(5000)
+            };
+
+            bool exited = false;
+            string error = null;
+            Thread thread = new Thread(delegate()
+            {
+                Form form = null;
+                try
+                {
+                    form = new Form
+                    {
+                        Text = result.Title,
+                        StartPosition = FormStartPosition.Manual,
+                        Location = new Point(360, 120),
+                        Size = new Size(260, 160),
+                        ShowInTaskbar = false
+                    };
+                    form.Show();
+                    DateTime until = DateTime.UtcNow.AddMilliseconds(1200);
+                    while (DateTime.UtcNow < until)
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(10);
+                    }
+
+                    form.Close();
+                    Application.DoEvents();
+                    exited = true;
+                }
+                catch (Exception exception)
+                {
+                    error = exception.ToString();
+                }
+                finally
+                {
+                    try
+                    {
+                        if (form != null)
+                        {
+                            form.Dispose();
+                        }
+                    }
+                    catch
+                    {
+                        // O relatório de erro já pode ter sido preenchido.
+                    }
+                }
+            });
+
+            thread.IsBackground = true;
+            thread.Name = "IisDark.TestEarlyUI";
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            bool joined = thread.Join(5000);
+            result.ThreadExited = joined && exited;
+            result.Error = error;
+            PumpFor(300);
+            result.Shutdown = HookRuntime.Shutdown(5000);
+            return result;
         }
 
         private static WindowTestReport RunWindowTest(string runId)
@@ -354,6 +436,26 @@ namespace IisDark.TestHost
                 bool joined = _thread.Join(timeoutMilliseconds);
                 _finish.Set();
                 return joined;
+            }
+        }
+
+        private sealed class EarlyThreadTestReport
+        {
+            internal string Title;
+            internal bool Ready;
+            internal bool ThreadExited;
+            internal bool Shutdown;
+            internal string Error;
+
+            internal string ToReportText()
+            {
+                StringBuilder builder = new StringBuilder();
+                builder.AppendLine("earlyTestTitle=" + Title);
+                builder.AppendLine("earlyTestReady=" + Ready);
+                builder.AppendLine("earlyTestThreadExited=" + ThreadExited);
+                builder.AppendLine("earlyTestShutdown=" + Shutdown);
+                builder.AppendLine("earlyTestError=" + (Error ?? string.Empty));
+                return builder.ToString();
             }
         }
     }

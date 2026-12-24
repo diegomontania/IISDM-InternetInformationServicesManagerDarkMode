@@ -247,6 +247,15 @@ try {
     Assert-Condition ($finalErrors.Count -eq 0) 'Erros do monitor após o fechamento.'
     $monitorStopped = @($finalRecords | Where-Object { $_.event -eq 'window-monitor-stopped' })
     $threadHooksRemoved = @($finalRecords | Where-Object { $_.event -eq 'thread-hook-removed' })
+    Assert-Condition ($monitorStopped.Count -eq 1) 'O monitor não registrou exatamente uma parada após o fechamento.'
+    $finalInstalled = @($finalRecords | Where-Object { $_.event -eq 'thread-hook-installed' -and $_.success -eq 'True' })
+    Assert-Condition ($finalInstalled.Count -ge 1) 'Nenhum hook de thread foi instalado.'
+    foreach ($registration in $finalInstalled) {
+        $okRemoval = @($threadHooksRemoved | Where-Object {
+            $_.threadId -eq $registration.threadId -and $_.success -eq 'True'
+        })
+        Assert-Condition ($okRemoval.Count -ge 1) ("Hook da thread {0} não foi removido com sucesso." -f $registration.threadId)
+    }
     Write-Result ("Fechamento: window-destroyed CBT={0}; monitor-stopped={1}; thread-hook-removed={2}" -f `
         $mainDestroyed.Count, $monitorStopped.Count, $threadHooksRemoved.Count)
 

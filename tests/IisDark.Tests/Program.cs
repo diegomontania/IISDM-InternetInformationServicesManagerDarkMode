@@ -53,7 +53,8 @@ namespace IisDark.Tests
                 Test("Launcher inicia alvo com Hook", LauncherRunnerTests.ThemeRequested_StartsTargetWithHook),
                 Test("Launcher exige elevação para tema", LauncherRunnerTests.ThemeRequested_RequiresElevation),
                 Test("Monitor registra CBT, WinEvent, threads e shutdown", WindowMonitorIntegrationTests.WindowMonitor_RecordsCbtCreateDestroyAndWinEvent),
-                Test("Monitor inicia só no AppDomain padrão", WindowMonitorIntegrationTests.WindowMonitor_StartsOnlyInDefaultAppDomain)
+                Test("Monitor inicia só no AppDomain padrão", WindowMonitorIntegrationTests.WindowMonitor_StartsOnlyInDefaultAppDomain),
+                Test("Monitor trata hook de thread encerrada", WindowMonitorIntegrationTests.WindowMonitor_RecordsRemovalAttemptForExitedThread)
             };
 
             return TestRunner.Run(tests);
