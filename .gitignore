@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+artifacts/
+TestResults/
+*.user
+*.suo
+.vs/
+
+# Local signing keys (never publish the private key)
+keys/*.snk
+*.snk
+
+# Local tooling, probes and downloaded packages
+.evidence/
+.tools/
+.uv-cache/
+
+# Local working notes
+.scratch/
+*.log
+
+# OS files
+Thumbs.db
+Desktop.ini
