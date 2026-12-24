@@ -1,0 +1,630 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace IisDark.Hook
+{
+    internal static class IisVisualColors
+    {
+        private const string ManagementUiServiceTypeName =
+            "Microsoft.Web.Management.Host.UserInterface.ManagementUIService";
+        private static readonly object Gate = new object();
+        private static bool _patched;
+        private static Type _darkTableType;
+
+        internal static void TryPatchFrom(Control root)
+        {
+            if (_patched || root == null)
+            {
+                return;
+            }
+
+            lock (Gate)
+            {
+                if (_patched)
+                {
+                    return;
+                }
+
+                foreach (Control control in EnumerateControls(root))
+                {
+                    foreach (FieldInfo field in AllInstanceFields(control.GetType()))
+                    {
+                        object value;
+                        try
+                        {
+                            value = field.GetValue(control);
+                        }
+                        catch
+                        {
+                            continue;
+                        }
+
+                        if (value != null
+                            && value.GetType().FullName == ManagementUiServiceTypeName)
+                        {
+                            if (PatchService(value))
+                            {
+                                _patched = true;
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        private static bool PatchService(object service)
+        {
+            try
+            {
+                Type serviceType = service.GetType();
+                FieldInfo colorTableField = serviceType.GetField(
+                    "_colorTable",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                if (colorTableField == null || colorTableField.FieldType == null)
+                {
+                    return false;
+                }
+
+                Type baseType = colorTableField.FieldType;
+                if (!baseType.IsAbstract)
+                {
+                    return false;
+                }
+
+                object current = colorTableField.GetValue(service);
+                if (current != null
+                    && current.GetType().FullName == "IisDark.VisualIisColorTable")
+                {
+                    return true;
+                }
+
+                object darkTable = CreateDarkTable(baseType);
+                colorTableField.SetValue(service, darkTable);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static object CreateDarkTable(Type baseType)
+        {
+            if (_darkTableType == null)
+            {
+                AssemblyName assemblyName = new AssemblyName("IisDark.VisualIisColors");
+                AssemblyBuilder assembly = AppDomain.CurrentDomain.DefineDynamicAssembly(
+                    assemblyName,
+                    AssemblyBuilderAccess.Run);
+                ModuleBuilder module = assembly.DefineDynamicModule("IisDark.VisualIisColors");
+                TypeBuilder type = module.DefineType(
+                    "IisDark.VisualIisColorTable",
+                    TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.BeforeFieldInit,
+                    baseType);
+                type.DefineDefaultConstructor(MethodAttributes.Public);
+                MethodInfo fromArgb = typeof(Color).GetMethod(
+                    "FromArgb",
+                    new Type[] { typeof(int) });
+
+                foreach (PropertyInfo property in baseType.GetProperties(
+                    BindingFlags.Public | BindingFlags.Instance))
+                {
+                    if (property.GetMethod == null || !property.GetMethod.IsAbstract)
+                    {
+                        continue;
+                    }
+
+                    MethodBuilder getter = type.DefineMethod(
+                        "get_" + property.Name,
+                        MethodAttributes.Public
+                            | MethodAttributes.Virtual
+                            | MethodAttributes.Final
+                            | MethodAttributes.HideBySig
+                            | MethodAttributes.SpecialName,
+                        property.PropertyType,
+                        Type.EmptyTypes);
+                    ILGenerator il = getter.GetILGenerator();
+                    il.Emit(OpCodes.Ldc_I4, ResolveColor(property.Name).ToArgb());
+                    il.Emit(OpCodes.Call, fromArgb);
+                    il.Emit(OpCodes.Ret);
+                    type.DefineMethodOverride(getter, property.GetMethod);
+                    PropertyBuilder builder = type.DefineProperty(
+                        property.Name,
+                        PropertyAttributes.None,
+                        property.PropertyType,
+                        Type.EmptyTypes);
+                    builder.SetGetMethod(getter);
+                }
+
+                _darkTableType = type.CreateType();
+            }
+
+            return Activator.CreateInstance(_darkTableType);
+        }
+
+        private static Color ResolveColor(string propertyName)
+        {
+            switch (propertyName)
+            {
+                case "Hyperlink":
+                    return Color.FromArgb(86, 178, 255);
+                case "HyperlinkPressed":
+                    return Color.FromArgb(160, 210, 255);
+                case "CommandBarButtonPressed":
+                    return Color.FromArgb(60, 90, 120);
+                case "CommandBarButtonSelected":
+                    return Color.FromArgb(50, 70, 90);
+                case "CommandBarGradientBegin":
+                    return Color.FromArgb(50, 50, 54);
+                case "CommandBarGradientEnd":
+                    return Color.FromArgb(32, 32, 36);
+                case "CommandBarGradientMiddle":
+                    return Color.FromArgb(42, 42, 46);
+                case "CommandBarBorder":
+                case "ContentBorder":
+                case "MenuBorder":
+                    return Color.FromArgb(75, 75, 80);
+                case "CommandBarDragHandle":
+                case "CommandBarSeparatorLight":
+                    return Color.FromArgb(110, 110, 118);
+                case "CommandBarDragHandleShadow":
+                case "CommandBarSeparatorDark":
+                    return Color.FromArgb(55, 55, 60);
+                case "ContentBackgroundGradientBegin":
+                    return Color.FromArgb(34, 34, 38);
+                case "ContentBackgroundGradientEnd":
+                    return Color.FromArgb(24, 24, 27);
+                case "ImageMarginGradientBegin":
+                case "ImageMarginGradientMiddle":
+                case "ImageMarginGradientEnd":
+                    return Color.FromArgb(45, 45, 49);
+                case "MenuBarGradientBegin":
+                    return Color.FromArgb(46, 46, 50);
+                case "MenuBarGradientEnd":
+                    return Color.FromArgb(32, 32, 36);
+                case "OverflowButtonGradientBegin":
+                    return Color.FromArgb(48, 48, 52);
+                case "OverflowButtonGradientEnd":
+                    return Color.FromArgb(35, 35, 39);
+                case "PaddingBackColor":
+                    return Color.FromArgb(30, 30, 34);
+                case "TaskFormProgressDark":
+                    return Color.FromArgb(0, 84, 153);
+                case "TaskFormProgressLight":
+                    return Color.FromArgb(86, 178, 255);
+                case "TaskPanelDisabled":
+                    return Color.FromArgb(55, 55, 60);
+                case "TaskSectionHeader":
+                    return Color.FromArgb(58, 58, 65);
+                default:
+                    return Color.FromArgb(45, 45, 49);
+            }
+        }
+
+        private static IEnumerable<Control> EnumerateControls(Control root)
+        {
+            Queue<Control> queue = new Queue<Control>();
+            HashSet<Control> seen = new HashSet<Control>();
+            queue.Enqueue(root);
+            while (queue.Count > 0)
+            {
+                Control control = queue.Dequeue();
+                if (!seen.Add(control))
+                {
+                    continue;
+                }
+
+                yield return control;
+                foreach (Control child in control.Controls)
+                {
+                    queue.Enqueue(child);
+                }
+            }
+        }
+
+        private static IEnumerable<FieldInfo> AllInstanceFields(Type type)
+        {
+            Type current = type;
+            while (current != null && current != typeof(object))
+            {
+                FieldInfo[] fields = current.GetFields(
+                    BindingFlags.Instance
+                        | BindingFlags.Public
+                        | BindingFlags.NonPublic
+                        | BindingFlags.DeclaredOnly);
+                foreach (FieldInfo field in fields)
+                {
+                    yield return field;
+                }
+                current = current.BaseType;
+            }
+        }
+    }
+
+    internal sealed class IisDarkToolStripColorTable : ProfessionalColorTable
+    {
+        private static Color Dark(int red, int green, int blue)
+        {
+            return Color.FromArgb(red, green, blue);
+        }
+
+        public override Color ToolStripDropDownBackground => Dark(40, 40, 44);
+        public override Color ToolStripGradientBegin => Dark(46, 46, 50);
+        public override Color ToolStripGradientMiddle => Dark(40, 40, 44);
+        public override Color ToolStripGradientEnd => Dark(32, 32, 36);
+        public override Color MenuStripGradientBegin => Dark(48, 48, 52);
+        public override Color MenuStripGradientEnd => Dark(34, 34, 38);
+        public override Color StatusStripGradientBegin => Dark(42, 42, 46);
+        public override Color StatusStripGradientEnd => Dark(32, 32, 36);
+        public override Color ImageMarginGradientBegin => Dark(45, 45, 49);
+        public override Color ImageMarginGradientMiddle => Dark(45, 45, 49);
+        public override Color ImageMarginGradientEnd => Dark(45, 45, 49);
+        public override Color ImageMarginRevealedGradientBegin => Dark(52, 52, 57);
+        public override Color ImageMarginRevealedGradientMiddle => Dark(52, 52, 57);
+        public override Color ImageMarginRevealedGradientEnd => Dark(52, 52, 57);
+        public override Color MenuBorder => Dark(80, 80, 86);
+        public override Color MenuItemBorder => Dark(80, 80, 86);
+        public override Color ToolStripBorder => Dark(64, 64, 69);
+        public override Color MenuItemSelected => Dark(50, 70, 90);
+        public override Color MenuItemPressedGradientBegin => Dark(50, 70, 90);
+        public override Color MenuItemPressedGradientMiddle => Dark(50, 70, 90);
+        public override Color MenuItemPressedGradientEnd => Dark(50, 70, 90);
+        public override Color MenuItemSelectedGradientBegin => Dark(50, 70, 90);
+        public override Color MenuItemSelectedGradientEnd => Dark(50, 70, 90);
+        public override Color ButtonSelectedBorder => Dark(80, 100, 120);
+        public override Color ButtonSelectedGradientBegin => Dark(50, 70, 90);
+        public override Color ButtonSelectedGradientMiddle => Dark(50, 70, 90);
+        public override Color ButtonSelectedGradientEnd => Dark(50, 70, 90);
+        public override Color ButtonSelectedHighlight => Dark(60, 85, 105);
+        public override Color ButtonSelectedHighlightBorder => Dark(80, 100, 120);
+        public override Color ButtonPressedBorder => Dark(85, 115, 140);
+        public override Color ButtonPressedGradientBegin => Dark(60, 90, 120);
+        public override Color ButtonPressedGradientMiddle => Dark(60, 90, 120);
+        public override Color ButtonPressedGradientEnd => Dark(60, 90, 120);
+        public override Color ButtonPressedHighlight => Dark(55, 80, 105);
+        public override Color ButtonPressedHighlightBorder => Dark(85, 115, 140);
+        public override Color ButtonCheckedGradientBegin => Dark(52, 76, 98);
+        public override Color ButtonCheckedGradientMiddle => Dark(52, 76, 98);
+        public override Color ButtonCheckedGradientEnd => Dark(52, 76, 98);
+        public override Color ButtonCheckedHighlight => Dark(60, 85, 105);
+        public override Color ButtonCheckedHighlightBorder => Dark(80, 100, 120);
+        public override Color CheckBackground => Dark(45, 45, 49);
+        public override Color CheckPressedBackground => Dark(60, 90, 120);
+        public override Color CheckSelectedBackground => Dark(50, 70, 90);
+        public override Color GripDark => Dark(60, 60, 65);
+        public override Color GripLight => Dark(90, 90, 96);
+        public override Color OverflowButtonGradientBegin => Dark(48, 48, 52);
+        public override Color OverflowButtonGradientMiddle => Dark(42, 42, 46);
+        public override Color OverflowButtonGradientEnd => Dark(35, 35, 39);
+        public override Color SeparatorDark => Dark(60, 60, 65);
+        public override Color SeparatorLight => Dark(90, 90, 96);
+        public override Color RaftingContainerGradientBegin => Dark(40, 40, 44);
+        public override Color RaftingContainerGradientEnd => Dark(30, 30, 34);
+        public override Color ToolStripPanelGradientBegin => Dark(40, 40, 44);
+        public override Color ToolStripPanelGradientEnd => Dark(30, 30, 34);
+        public override Color ToolStripContentPanelGradientBegin => Dark(40, 40, 44);
+        public override Color ToolStripContentPanelGradientEnd => Dark(30, 30, 34);
+    }
+
+    internal sealed class IisDarkToolStripRenderer : ToolStripProfessionalRenderer
+    {
+        internal IisDarkToolStripRenderer()
+            : base(new IisDarkToolStripColorTable())
+        {
+            RoundedEdges = false;
+        }
+    }
+
+    internal static class IisDarkToolStripTheme
+    {
+        private static readonly IisDarkToolStripRenderer SharedRenderer =
+            new IisDarkToolStripRenderer();
+
+        internal static void Apply(ToolStrip strip, Color foreground)
+        {
+            if (strip == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!ReferenceEquals(strip.Renderer, SharedRenderer))
+                {
+                    strip.Renderer = SharedRenderer;
+                }
+            }
+            catch
+            {
+                // O controle nativo pode recusar um renderer gerenciado.
+            }
+
+            try
+            {
+                strip.BackColor = Color.FromArgb(40, 40, 44);
+                strip.ForeColor = foreground;
+            }
+            catch
+            {
+                // A cor do renderer continua valendo.
+            }
+
+            foreach (ToolStripItem item in strip.Items)
+            {
+                try
+                {
+                    item.ForeColor = foreground;
+                }
+                catch
+                {
+                    // Alguns itens são desenhados inteiramente pelo renderer.
+                }
+            }
+        }
+
+        internal static void ApplyGlobal()
+        {
+            try
+            {
+                if (!ReferenceEquals(ToolStripManager.Renderer, SharedRenderer))
+                {
+                    ToolStripManager.Renderer = SharedRenderer;
+                }
+            }
+            catch
+            {
+                // O renderer por controle ainda pode ser aplicado.
+            }
+        }
+    }
+
+    internal static class IisNativeListViewTheme
+    {
+        private static readonly ConditionalWeakTable<ListView, object> Attached =
+            new ConditionalWeakTable<ListView, object>();
+        private static readonly ConditionalWeakTable<ListView, object> Pending =
+            new ConditionalWeakTable<ListView, object>();
+        private static readonly object Marker = new object();
+        private const uint LvmGetHeader = 0x101F;
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(
+            IntPtr windowHandle,
+            string subAppName,
+            string subIdList);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(
+            IntPtr windowHandle,
+            uint message,
+            IntPtr wParam,
+            IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetClientRect(
+            IntPtr windowHandle,
+            out NativeRect rectangle);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect
+        {
+            internal int Left;
+            internal int Top;
+            internal int Right;
+            internal int Bottom;
+        }
+
+        internal static void ApplyHeader(ListView listView)
+        {
+            if (listView == null || listView.IsDisposed)
+            {
+                return;
+            }
+
+            object marker;
+            if (Attached.TryGetValue(listView, out marker))
+            {
+                ScheduleStretch(listView);
+                return;
+            }
+
+            if (Pending.TryGetValue(listView, out marker))
+            {
+                return;
+            }
+
+            try
+            {
+                Pending.Add(listView, Marker);
+                listView.BeginInvoke((MethodInvoker)delegate
+                {
+                    Enable(listView);
+                });
+            }
+            catch
+            {
+                // Se a janela ainda não tem loop, a próxima aplicação tenta de novo.
+                try
+                {
+                    Pending.Remove(listView);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static void Enable(ListView listView)
+        {
+            if (listView.IsDisposed || listView.Disposing)
+            {
+                return;
+            }
+
+            object marker;
+            try
+            {
+                if (!Attached.TryGetValue(listView, out marker))
+                {
+                    listView.DrawColumnHeader += OnDrawColumnHeader;
+                    listView.DrawItem += OnDrawItem;
+                    listView.DrawSubItem += OnDrawSubItem;
+                    Attached.Add(listView, Marker);
+                    listView.OwnerDraw = true;
+                }
+
+                IntPtr header = SendMessage(
+                    listView.Handle,
+                    LvmGetHeader,
+                    IntPtr.Zero,
+                    IntPtr.Zero);
+                if (header != IntPtr.Zero)
+                {
+                    SetWindowTheme(header, "DarkMode_ItemsView", null);
+                }
+
+                ScheduleStretch(listView);
+                listView.Invalidate();
+            }
+            catch
+            {
+                // O cabeçalho continua com o tema padrão se a API falhar.
+            }
+        }
+
+        private static void ScheduleStretch(ListView listView)
+        {
+            if (listView.IsDisposed || listView.Disposing || listView.Columns.Count == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                IntPtr header = SendMessage(
+                    listView.Handle,
+                    LvmGetHeader,
+                    IntPtr.Zero,
+                    IntPtr.Zero);
+                NativeRect rectangle;
+                if (header == IntPtr.Zero || !GetClientRect(header, out rectangle))
+                {
+                    return;
+                }
+
+                int used = 0;
+                for (int index = 0; index < listView.Columns.Count - 1; index++)
+                {
+                    used += listView.Columns[index].Width;
+                }
+
+                int desiredWidth = rectangle.Right - used;
+                if (desiredWidth <= listView.Columns[listView.Columns.Count - 1].Width)
+                {
+                    return;
+                }
+
+                ListView captured = listView;
+                captured.BeginInvoke((MethodInvoker)delegate
+                {
+                    if (captured.IsDisposed || captured.Columns.Count == 0)
+                    {
+                        return;
+                    }
+                    int currentUsed = 0;
+                    for (int index = 0; index < captured.Columns.Count - 1; index++)
+                    {
+                        currentUsed += captured.Columns[index].Width;
+                    }
+                    int target = captured.ClientSize.Width - currentUsed;
+                    if (target > captured.Columns[captured.Columns.Count - 1].Width)
+                    {
+                        captured.Columns[captured.Columns.Count - 1].Width = target;
+                    }
+                });
+            }
+            catch
+            {
+                // Mantém a largura definida pelo IIS se não for possível ajustar.
+            }
+        }
+
+        private static void OnDrawItem(
+            object sender,
+            DrawListViewItemEventArgs e)
+        {
+            e.DrawDefault = true;
+        }
+
+        private static void OnDrawSubItem(
+            object sender,
+            DrawListViewSubItemEventArgs e)
+        {
+            e.DrawDefault = true;
+        }
+
+        private static void OnDrawColumnHeader(
+            object sender,
+            DrawListViewColumnHeaderEventArgs e)
+        {
+            ListView listView = sender as ListView;
+            if (listView != null)
+            {
+                ScheduleStretch(listView);
+            }
+            Color background = Color.FromArgb(42, 42, 46);
+            Color foreground = Color.FromArgb(238, 238, 238);
+            Color separator = Color.FromArgb(75, 75, 80);
+            using (SolidBrush brush = new SolidBrush(background))
+            {
+                e.Graphics.FillRectangle(brush, e.Bounds);
+            }
+
+            using (Pen pen = new Pen(separator))
+            {
+                e.Graphics.DrawLine(
+                    pen,
+                    e.Bounds.Right - 1,
+                    e.Bounds.Top,
+                    e.Bounds.Right - 1,
+                    e.Bounds.Bottom);
+            }
+
+            TextFormatFlags flags =
+                TextFormatFlags.VerticalCenter
+                | TextFormatFlags.EndEllipsis
+                | TextFormatFlags.SingleLine;
+            if (e.Header.TextAlign == HorizontalAlignment.Center)
+            {
+                flags |= TextFormatFlags.HorizontalCenter;
+            }
+            else if (e.Header.TextAlign == HorizontalAlignment.Right)
+            {
+                flags |= TextFormatFlags.Right;
+            }
+            else
+            {
+                flags |= TextFormatFlags.Left;
+            }
+
+            Rectangle textBounds = e.Bounds;
+            textBounds.X += 4;
+            textBounds.Width -= 8;
+            TextRenderer.DrawText(
+                e.Graphics,
+                e.Header.Text,
+                e.Font,
+                textBounds,
+                foreground,
+                flags);
+        }
+
+    }
+}

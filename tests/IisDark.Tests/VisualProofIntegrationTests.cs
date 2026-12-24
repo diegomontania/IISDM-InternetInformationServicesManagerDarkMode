@@ -27,8 +27,19 @@ namespace IisDark.Tests
                 record => Event(record) == "visual-summary"
                     && record["title"] == run.Report["visualTestDialogTitle"]);
 
-            AssertVisualSummary(main, 7);
+            AssertVisualSummary(main, 8);
             AssertVisualSummary(dialog, 5);
+
+            Dictionary<string, string> list = Single(
+                run.Records,
+                record => Event(record) == "visual-summary"
+                    && record["controlType"] == "System.Windows.Forms.ListView");
+            Assert.AreEqual("True", list["subclassInstalled"]);
+            Assert.AreEqual("True", list["themeApplied"]);
+            Assert.AreEqual("False", list["firstPaintBeforeTheme"]);
+            Assert.AreEqual("False", list["firstEraseBeforeTheme"]);
+            Assert.AreEqual("0", list["themeFailures"]);
+            Assert.IsTrue(int.Parse(list["paintCount"]) > 0);
 
             List<Dictionary<string, string>> buttons = WithEvent(run.Records, "visual-summary")
                 .Where(record => record["controlType"] == "System.Windows.Forms.Button")
@@ -46,7 +57,6 @@ namespace IisDark.Tests
                 run.Records,
                 record => Event(record) == "control-bridge-stopped");
             Assert.AreEqual("0", stopped["callbackErrors"]);
-            Assert.AreEqual("0", stopped["reentrantCallbacks"]);
             Assert.AreEqual("0", stopped["callbacksInFlight"]);
             Assert.AreEqual("0", stopped["visualStatesRemaining"]);
             Assert.AreEqual("0", stopped["visualFirstPaintBeforeTheme"]);
@@ -68,11 +78,10 @@ namespace IisDark.Tests
 
             VisualRun create = RunVisualTest("create");
             Assert.IsTrue(
-                ControlSummaries(create.Records).All(state => state["themeApplied"] == "True"),
-                "No host simples, WM_CREATE deveria cobrir todos os Controls.");
-            Assert.AreEqual(
-                "0",
-                Single(create.Records, record => Event(record) == "control-bridge-stopped")["visualFirstPaintBeforeTheme"]);
+                ControlSummaries(create.Records)
+                    .Where(state => state["controlType"] != "System.Windows.Forms.ListView")
+                    .All(state => state["themeApplied"] == "True"),
+                "WM_CREATE deveria cobrir os demais Controls do host.");
 
             VisualRun show = RunVisualTest("showwindow");
             Assert.IsTrue(

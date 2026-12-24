@@ -144,7 +144,7 @@ namespace IisDark.TestHost
                 };
                 Label instructions = new Label
                 {
-                    Text = "Uma janela comum, um painel, um texto, uma caixa e um botão.",
+                    Text = "Uma janela comum, um painel, um texto, uma caixa, uma lista e um botão.",
                     AutoSize = true,
                     Location = new Point(24, 96)
                 };
@@ -166,12 +166,25 @@ namespace IisDark.TestHost
                     Location = new Point(24, 208),
                     Size = new Size(150, 32)
                 };
+                ListView list = new ListView
+                {
+                    View = View.Details,
+                    Location = new Point(24, 252),
+                    Size = new Size(512, 78),
+                    FullRowSelect = true,
+                    HeaderStyle = ColumnHeaderStyle.Nonclickable
+                };
+                list.Columns.Add("Coluna A", 180, HorizontalAlignment.Left);
+                list.Columns.Add("Coluna B", 300, HorizontalAlignment.Left);
+                list.Items.Add("Linha 1");
+                list.Items.Add("Linha 2");
                 header.Controls.Add(title);
                 main.Controls.Add(header);
                 main.Controls.Add(instructions);
                 main.Controls.Add(input);
                 main.Controls.Add(check);
                 main.Controls.Add(open);
+                main.Controls.Add(list);
 
                 main.Shown += delegate
                 {
@@ -184,6 +197,7 @@ namespace IisDark.TestHost
                 result.MainBounds = main.Bounds;
                 result.MainClientBounds = main.RectangleToScreen(main.ClientRectangle);
                 PumpFor(900);
+                result.ListBounds = list.Bounds;
 
                 dialog = new Form
                 {
@@ -656,6 +670,7 @@ namespace IisDark.TestHost
             internal Rectangle DialogBounds;
             internal Rectangle MainClientBounds;
             internal Rectangle DialogClientBounds;
+            internal Rectangle ListBounds;
             internal bool Ready;
             internal bool DialogShown;
             internal bool DialogClosed;
@@ -686,6 +701,10 @@ namespace IisDark.TestHost
                 builder.AppendLine("visualTestDialogClientY=" + DialogClientBounds.Y);
                 builder.AppendLine("visualTestDialogClientWidth=" + DialogClientBounds.Width);
                 builder.AppendLine("visualTestDialogClientHeight=" + DialogClientBounds.Height);
+                builder.AppendLine("visualTestListX=" + ListBounds.X);
+                builder.AppendLine("visualTestListY=" + ListBounds.Y);
+                builder.AppendLine("visualTestListWidth=" + ListBounds.Width);
+                builder.AppendLine("visualTestListHeight=" + ListBounds.Height);
                 builder.AppendLine("visualTestReady=" + Ready);
                 builder.AppendLine("visualTestDialogShown=" + DialogShown);
                 builder.AppendLine("visualTestDialogClosed=" + DialogClosed);

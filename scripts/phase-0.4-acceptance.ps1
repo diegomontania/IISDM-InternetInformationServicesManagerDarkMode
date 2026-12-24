@@ -26,14 +26,105 @@ foreach ($required in @($launcherPath, $hookPath, $inetMgrPath)) {
 if (-not ('IisDarkAcceptanceWin32' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class IisDarkAcceptanceWin32
 {
+    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxLength);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder text, int maxLength);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool PostMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WindowRectangle
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr hWnd, out WindowRectangle rectangle);
+
+    public static string WindowRectangleText(IntPtr hWnd)
+    {
+        WindowRectangle rectangle;
+        if (!GetWindowRect(hWnd, out rectangle))
+        {
+            return "";
+        }
+        return string.Format(
+            "{0},{1},{2},{3}",
+            rectangle.Left,
+            rectangle.Top,
+            rectangle.Right,
+            rectangle.Bottom);
+    }
+
+    [DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll")]
+    public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
+
+    public static IntPtr[] TopLevelWindows(int processId)
+    {
+        List<IntPtr> result = new List<IntPtr>();
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+        {
+            uint owner;
+            GetWindowThreadProcessId(hWnd, out owner);
+            if (owner == unchecked((uint)processId))
+            {
+                result.Add(hWnd);
+            }
+            return true;
+        }, IntPtr.Zero);
+        return result.ToArray();
+    }
+
+    public static string WindowTitle(IntPtr hWnd)
+    {
+        StringBuilder text = new StringBuilder(512);
+        GetWindowText(hWnd, text, text.Capacity);
+        return text.ToString();
+    }
+
+    public static string WindowClass(IntPtr hWnd)
+    {
+        StringBuilder text = new StringBuilder(256);
+        GetClassName(hWnd, text, text.Capacity);
+        return text.ToString();
+    }
 }
 '@
 }
+
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
 
 New-Item -ItemType Directory -Force -Path $logDirectory, $resultDirectory | Out-Null
 Set-Content -LiteralPath $resultFile -Value '' -Encoding UTF8
@@ -88,6 +179,21 @@ function Wait-Until([scriptblock]$Condition, [int]$TimeoutMilliseconds, [string]
         Start-Sleep -Milliseconds 200
     }
     throw $FailureMessage
+}
+
+function Click-UiaElement($Element, [IntPtr]$WindowHandle) {
+    $rect = $Element.Current.BoundingRectangle
+    Assert-Condition ($rect.Width -gt 0 -and $rect.Height -gt 0) 'O elemento de interface não tem retângulo clicável.'
+    [void][IisDarkAcceptanceWin32]::SetForegroundWindow($WindowHandle)
+    Start-Sleep -Milliseconds 250
+    $x = [int]($rect.Left + ($rect.Width / 2))
+    $y = [int]($rect.Top + ($rect.Height / 2))
+    [void][IisDarkAcceptanceWin32]::SetCursorPos($x, $y)
+    Start-Sleep -Milliseconds 100
+    [IisDarkAcceptanceWin32]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+    [IisDarkAcceptanceWin32]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 150
+    [void][IisDarkAcceptanceWin32]::SetCursorPos(4, 4)
 }
 
 function Get-LauncherRecord([int]$LauncherProcessId) {
@@ -164,7 +270,7 @@ $inetProcess = $null
 $success = $false
 
 try {
-    Write-Result '= Fase 0.4: prova visual da janela principal do IIS ='
+    Write-Result '= Fase 0.4: prova visual do IIS (janela principal, Application Pools e diálogo Add Application Pool) ='
     Write-Result ("InetMgr: {0}" -f $inetMgrPath)
     Write-Result ("Launcher: {0}" -f $launcherPath)
 
@@ -173,7 +279,7 @@ try {
 
     $recorder = Start-Process -FilePath powershell.exe -ArgumentList @(
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $captureScript,
-        '-OutDir', $framesDirectory, '-DurationMilliseconds', '9000', '-IntervalMilliseconds', '50'
+        '-OutDir', $framesDirectory, '-DurationMilliseconds', '12000', '-IntervalMilliseconds', '50'
     ) -WindowStyle Hidden -PassThru
     Start-Sleep -Milliseconds 500
 
@@ -198,6 +304,7 @@ try {
     $mainHwndHex = '0x' + $mainHwnd.ToInt64().ToString('X')
     $hookLog = Join-Path $logDirectory ('hook-{0}.log' -f $inetProcess.Id)
     Write-Result ("Janela principal observada: hwnd={0} título='{1}'" -f $mainHwndHex, $inetProcess.MainWindowTitle)
+    Write-Result ("Retângulo da janela principal: {0}" -f [IisDarkAcceptanceWin32]::WindowRectangleText($mainHwnd))
 
     Wait-Until {
         (Test-Path -LiteralPath $hookLog) -and
@@ -208,7 +315,119 @@ try {
         }).Count -ge 1)
     } 10000 'A subclasse visual da janela principal não foi instalada.'
 
-    Start-Sleep -Milliseconds 2500
+    Start-Sleep -Milliseconds 2000
+
+    $mainElement = [System.Windows.Automation.AutomationElement]::FromHandle($mainHwnd)
+    $script:viewPoolsElement = $null
+    Wait-Until {
+        $script:viewPoolsElement = $mainElement.FindFirst(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::NameProperty,
+                'View Application Pools')))
+        return ($null -ne $script:viewPoolsElement)
+    } 5000 'O link View Application Pools não apareceu.'
+    Click-UiaElement $script:viewPoolsElement $mainHwnd
+
+    $script:addPoolElement = $null
+    for ($navigationAttempt = 1; $navigationAttempt -le 3; $navigationAttempt++) {
+        $navigationDeadline = (Get-Date).AddMilliseconds(2500)
+        while ((Get-Date) -lt $navigationDeadline) {
+            $mainElement = [System.Windows.Automation.AutomationElement]::FromHandle($mainHwnd)
+            $script:addPoolElement = $mainElement.FindFirst(
+                [System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition(
+                    [System.Windows.Automation.AutomationElement]::NameProperty,
+                    'Add Application Pool...')))
+            if ($null -ne $script:addPoolElement) {
+                break
+            }
+            Start-Sleep -Milliseconds 200
+        }
+        if ($null -ne $script:addPoolElement -or $navigationAttempt -eq 3) {
+            break
+        }
+
+        $script:viewPoolsElement = $mainElement.FindFirst(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::NameProperty,
+                'View Application Pools')))
+        if ($null -ne $script:viewPoolsElement) {
+            Write-Result ("Navegação: repetindo o clique em View Application Pools (tentativa {0})" -f ($navigationAttempt + 1))
+            Click-UiaElement $script:viewPoolsElement $mainHwnd
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    Assert-Condition ($null -ne $script:addPoolElement) 'O link Add Application Pool... não apareceu.'
+    Write-Result "Navegação: Actions -> Application Pools -> Add Application Pool..."
+    $dialogWindowsBefore = @(
+        [IisDarkAcceptanceWin32]::TopLevelWindows($inetProcess.Id) |
+            ForEach-Object { $_.ToInt64() })
+    Click-UiaElement $script:addPoolElement $mainHwnd
+
+    $script:aboutDialogHwnd = [IntPtr]::Zero
+    try {
+        Wait-Until {
+            foreach ($candidate in [IisDarkAcceptanceWin32]::TopLevelWindows($inetProcess.Id)) {
+                if ($candidate -ne $mainHwnd -and
+                    [IisDarkAcceptanceWin32]::IsWindowVisible($candidate) -and
+                    ($dialogWindowsBefore -notcontains $candidate.ToInt64())) {
+                    $candidateTitle = [IisDarkAcceptanceWin32]::WindowTitle($candidate)
+                    if (-not [string]::IsNullOrWhiteSpace($candidateTitle)) {
+                        $script:aboutDialogHwnd = $candidate
+                        return $true
+                    }
+                }
+            }
+            return $false
+        } 5000 'A janela do diálogo Add Application Pool não apareceu.'
+    }
+    catch {
+        foreach ($windowHandle in [IisDarkAcceptanceWin32]::TopLevelWindows($inetProcess.Id)) {
+            Write-Result ("Janela top-level do IIS: hwnd=0x{0} visível={1} título='{2}' classe='{3}'" -f `
+                $windowHandle.ToInt64().ToString('X'), `
+                [IisDarkAcceptanceWin32]::IsWindowVisible($windowHandle), `
+                [IisDarkAcceptanceWin32]::WindowTitle($windowHandle), `
+                [IisDarkAcceptanceWin32]::WindowClass($windowHandle))
+        }
+        throw
+    }
+
+    $aboutDialogHwnd = $script:aboutDialogHwnd
+    $aboutDialogHwndHex = '0x' + $aboutDialogHwnd.ToInt64().ToString('X')
+    $aboutDialogTitle = [IisDarkAcceptanceWin32]::WindowTitle($aboutDialogHwnd)
+    $aboutDialogClass = [IisDarkAcceptanceWin32]::WindowClass($aboutDialogHwnd)
+    Write-Result ("Diálogo IIS observado: hwnd={0} título='{1}' classe='{2}'" -f $aboutDialogHwndHex, $aboutDialogTitle, $aboutDialogClass)
+    Write-Result ("Retângulo do diálogo: {0}" -f [IisDarkAcceptanceWin32]::WindowRectangleText($aboutDialogHwnd))
+
+    Wait-Until {
+        (Test-Path -LiteralPath $hookLog) -and
+        (@(Get-RunRecords $hookLog $launched.RunId | Where-Object {
+            $_.event -eq 'visual-subclass-installed' -and
+            $_.hwnd -ieq $aboutDialogHwndHex -and
+            $_.success -eq 'True'
+        }).Count -ge 1)
+    } 6000 'A subclasse visual do diálogo IIS não foi instalada.'
+    Start-Sleep -Milliseconds 900
+
+    [void][IisDarkAcceptanceWin32]::PostMessage(
+        $aboutDialogHwnd,
+        0x0010,
+        [IntPtr]::Zero,
+        [IntPtr]::Zero)
+    Wait-Until {
+        -not [IisDarkAcceptanceWin32]::IsWindow($aboutDialogHwnd)
+    } 5000 'O diálogo IIS não fechou.'
+
+    Wait-Until {
+        (Test-Path -LiteralPath $hookLog) -and
+        (@(Get-RunRecords $hookLog $launched.RunId | Where-Object {
+            $_.event -eq 'visual-summary' -and $_.hwnd -ieq $aboutDialogHwndHex
+        }).Count -ge 1)
+    } 6000 'O resumo visual do diálogo IIS não apareceu.'
+    Start-Sleep -Milliseconds 500
+
     Stop-TestProcess $inetProcess
     Wait-Until {
         return (Get-Process InetMgr -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq $launched.ProcessId }).Count -eq 0
@@ -242,6 +461,16 @@ try {
     Assert-Condition ($mainSummary.sawShowWindow -eq 'True' -and $mainSummary.sawEraseBkgnd -eq 'True') 'SHOWWINDOW/ERASEBKGND não foram observados.'
     Assert-Condition ([int]$mainSummary.themeTreeSize -gt 1) 'A árvore temática não incluiu controles filhos.'
 
+    $aboutSummary = @($records | Where-Object {
+        $_.event -eq 'visual-summary' -and $_.hwnd -ieq $aboutDialogHwndHex
+    }) | Select-Object -First 1
+    Assert-Condition ($null -ne $aboutSummary) 'O diálogo IIS não teve resumo visual.'
+    Assert-Condition ($aboutSummary.subclassInstalled -eq 'True') 'A subclasse do diálogo IIS não ficou instalada.'
+    Assert-Condition ($aboutSummary.themeApplied -eq 'True') 'O tema não foi aplicado ao diálogo IIS.'
+    Assert-Condition ($aboutSummary.firstPaintBeforeTheme -eq 'False') 'O diálogo IIS foi pintado antes do tema.'
+    Assert-Condition ($aboutSummary.firstEraseBeforeTheme -eq 'False') 'O primeiro erase do diálogo IIS ocorreu antes do tema.'
+    Assert-Condition ($aboutSummary.sawNcCreate -eq 'True' -and $aboutSummary.sawCreate -eq 'True') 'NCCREATE/CREATE não foram observados no diálogo IIS.'
+
     $stopped = @($records | Where-Object { $_.event -eq 'control-bridge-stopped' })
     Assert-Condition ($stopped.Count -eq 1) 'A prova visual não registrou uma parada.'
     Assert-Condition ($stopped[0].callbackErrors -eq '0') 'A prova visual teve erro de callback.'
@@ -255,6 +484,9 @@ try {
         $mainSummary.messagesObserved, $mainSummary.paintCount, $mainSummary.removedInNcDestroy)
     Write-Result ("Visual geral: estados={0} temasAplicados={1} controlesTematizados={2} primeiraPinturaAntesDoTema={3}" -f `
         $visualStateCount, $stopped[0].visualThemesApplied, $stopped[0].visualControlsThemed, $stopped[0].visualFirstPaintBeforeTheme)
+    Write-Result ("Visual diálogo IIS: controlType='{0}' temaEm='{1}' árvore={2} mensagens={3} pinturas={4}" -f `
+        $aboutSummary.controlType, $aboutSummary.themeFirstAppliedMessage, $aboutSummary.themeTreeSize, `
+        $aboutSummary.messagesObserved, $aboutSummary.paintCount)
 
     $frameCsv = Join-Path $framesDirectory 'frames.csv'
     Assert-Condition (Test-Path -LiteralPath $frameCsv) 'A captura não gravou frames.csv.'

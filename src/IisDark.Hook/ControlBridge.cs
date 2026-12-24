@@ -2013,6 +2013,16 @@ namespace IisDark.Hook
                         failures++;
                     }
                 }
+
+                try
+                {
+                    IisDarkToolStripTheme.ApplyGlobal();
+                    IisVisualColors.TryPatchFrom(rootControl);
+                }
+                catch
+                {
+                    failures++;
+                }
             }
 
             private static void ApplyOne(
@@ -2024,6 +2034,15 @@ namespace IisDark.Hook
                 if (control is System.Windows.Forms.Form && ((System.Windows.Forms.Form)control).TopLevel)
                 {
                     TrySetDarkTitleBar(control.Handle);
+                }
+
+                if (control is System.Windows.Forms.ComboBox
+                    && ((System.Windows.Forms.ComboBox)control).FlatStyle
+                        != System.Windows.Forms.FlatStyle.Flat)
+                {
+                    // ComboBox DropDownList só respeita BackColor com estilo flat.
+                    ((System.Windows.Forms.ComboBox)control).FlatStyle =
+                        System.Windows.Forms.FlatStyle.Flat;
                 }
 
                 bool useSurface = control is System.Windows.Forms.ButtonBase
@@ -2044,6 +2063,19 @@ namespace IisDark.Hook
                 if (control.ForeColor != foreground)
                 {
                     control.ForeColor = foreground;
+                }
+
+                if (control is System.Windows.Forms.ToolStrip)
+                {
+                    IisDarkToolStripTheme.Apply(
+                        (System.Windows.Forms.ToolStrip)control,
+                        foreground);
+                }
+
+                if (control is System.Windows.Forms.ListView)
+                {
+                    IisNativeListViewTheme.ApplyHeader(
+                        (System.Windows.Forms.ListView)control);
                 }
             }
 
