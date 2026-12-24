@@ -2,12 +2,39 @@ using System;
 
 namespace IisDark.Hook
 {
-    // Fase 0.1: esqueleto. O diagnóstico e o carregamento são implementados na próxima fatia.
     public sealed class IisDarkDomainManager : AppDomainManager
     {
         public override void InitializeNewDomain(AppDomainSetup appDomainInfo)
         {
-            base.InitializeNewDomain(appDomainInfo);
+            bool baseInitializationSucceeded = false;
+            try
+            {
+                base.InitializeNewDomain(appDomainInfo);
+                baseInitializationSucceeded = true;
+            }
+            catch (Exception exception)
+            {
+                HookDiagnostics.TryWriteError("base-initialize", exception);
+            }
+
+            try
+            {
+                HookDiagnostics.WriteDomainInitialized(baseInitializationSucceeded);
+            }
+            catch (Exception exception)
+            {
+                HookDiagnostics.TryWriteError("write-domain-initialized", exception);
+            }
+
+            try
+            {
+                Environment.SetEnvironmentVariable("APPDOMAIN_MANAGER_ASM", null);
+                Environment.SetEnvironmentVariable("APPDOMAIN_MANAGER_TYPE", null);
+            }
+            catch (Exception exception)
+            {
+                HookDiagnostics.TryWriteError("clear-environment", exception);
+            }
         }
     }
 }

@@ -6,4 +6,10 @@
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)..\..\keys\IisDark.snk</AssemblyOriginatorKeyFile>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\DiagnosticLog.cs" Link="Diagnostics\DiagnosticLog.cs" />
+    <Compile Include="..\Shared\HookContract.cs" Link="HookContract.cs" />
+    <Compile Include="..\Shared\NativeMethods.cs" Link="Diagnostics\NativeMethods.cs" />
+    <Reference Include="System.Runtime.InteropServices.RuntimeInformation" />
+  </ItemGroup>
 </Project>

@@ -30,7 +30,8 @@ try {
     }
 
     if (-not $SkipTests) {
-        dotnet test IisDark.sln -c $Configuration --no-build
+        $testExecutable = Join-Path $root "tests\IisDark.Tests\bin\$Configuration\net48\IisDark.Tests.exe"
+        & $testExecutable
         if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
         }

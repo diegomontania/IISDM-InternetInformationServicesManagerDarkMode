@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>IisDark.Tests</AssemblyName>
+    <RootNamespace>IisDark.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\IisDark.Launcher\IisDark.Launcher.csproj" />
+    <ProjectReference Include="..\..\src\IisDark.Hook\IisDark.Hook.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\IisDark.TestHost\IisDark.TestHost.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>IisDark.TestHost</AssemblyName>
+    <RootNamespace>IisDark.TestHost</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\IisDark.Hook\IisDark.Hook.csproj" />
+  </ItemGroup>
+</Project>
