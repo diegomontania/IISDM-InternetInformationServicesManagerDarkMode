@@ -11,6 +11,7 @@ namespace IisDark.Tests
             Directory.CreateDirectory(TestPaths.TestLogDirectory);
             Environment.SetEnvironmentVariable("IISDARK_TEST_MODE", "1");
             Environment.SetEnvironmentVariable("IISDARK_TEST_LOG_DIR", TestPaths.TestLogDirectory);
+            Environment.SetEnvironmentVariable("IISDARK_CONTROL_BRIDGE", null);
             try
             {
                 foreach (string logFile in Directory.GetFiles(TestPaths.TestLogDirectory, "*.log"))
@@ -54,7 +55,10 @@ namespace IisDark.Tests
                 Test("Launcher exige elevação para tema", LauncherRunnerTests.ThemeRequested_RequiresElevation),
                 Test("Monitor registra CBT, WinEvent, threads e shutdown", WindowMonitorIntegrationTests.WindowMonitor_RecordsCbtCreateDestroyAndWinEvent),
                 Test("Monitor inicia só no AppDomain padrão", WindowMonitorIntegrationTests.WindowMonitor_StartsOnlyInDefaultAppDomain),
-                Test("Monitor trata hook de thread encerrada", WindowMonitorIntegrationTests.WindowMonitor_RecordsRemovalAttemptForExitedThread)
+                Test("Monitor trata hook de thread encerrada", WindowMonitorIntegrationTests.WindowMonitor_RecordsRemovalAttemptForExitedThread),
+                Test("Ponte resolve controles em momento posterior", ControlBridgeIntegrationTests.ControlBridge_LateResolvesControlsOnOwnerThread),
+                Test("Subclasse em HCBT perde a cadeia no WinForms", ControlBridgeIntegrationTests.ControlBridge_CreationInstallLosesChainAfterWinFormsWndProc),
+                Test("Sonda registra a primeira mensagem que resolve FromHandle", ControlBridgeIntegrationTests.ControlBridge_FromHandleTimingReportsFirstMessage)
             };
 
             return TestRunner.Run(tests);

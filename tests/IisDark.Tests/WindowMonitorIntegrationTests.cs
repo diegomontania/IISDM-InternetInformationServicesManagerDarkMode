@@ -260,11 +260,12 @@ namespace IisDark.Tests
             return RunHost(runId, reportPath, "--window-test", out standardError);
         }
 
-        private static int RunHost(
+        internal static int RunHost(
             string runId,
             string reportPath,
             string arguments,
-            out string standardError)
+            out string standardError,
+            string controlBridgeMode = null)
         {
             ProcessStartInfo startInfo = new ProcessStartInfo
             {
@@ -278,6 +279,14 @@ namespace IisDark.Tests
             startInfo.EnvironmentVariables["IISDARK_RUN_ID"] = runId;
             startInfo.EnvironmentVariables["APPDOMAIN_MANAGER_ASM"] = TestPaths.HookAssemblyFullName;
             startInfo.EnvironmentVariables["APPDOMAIN_MANAGER_TYPE"] = "IisDark.Hook.IisDarkDomainManager";
+            if (controlBridgeMode == null)
+            {
+                startInfo.EnvironmentVariables.Remove("IISDARK_CONTROL_BRIDGE");
+            }
+            else
+            {
+                startInfo.EnvironmentVariables["IISDARK_CONTROL_BRIDGE"] = controlBridgeMode;
+            }
 
             using (Process process = Process.Start(startInfo))
             {

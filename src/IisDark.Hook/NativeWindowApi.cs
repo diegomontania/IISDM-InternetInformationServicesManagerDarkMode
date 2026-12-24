@@ -7,6 +7,8 @@ namespace IisDark.Hook
     internal static class NativeWindowApi
     {
         internal const int WhCbt = 5;
+        internal const int WhGetMessage = 3;
+        internal const int WhCallWndProc = 4;
         internal const int HcbtCreateWnd = 3;
         internal const int HcbtDestroyWnd = 4;
         internal const uint EventObjectCreate = 0x8000;
@@ -14,6 +16,7 @@ namespace IisDark.Hook
         internal const uint WineventOutOfContext = 0;
         internal const uint WmQuit = 0x0012;
         internal const uint WmGetText = 0x000D;
+        internal const uint WmNcDestroy = 0x0082;
         internal const uint GaParent = 1;
         internal const uint GwOwner = 4;
         internal const uint SmtoBlock = 0x0001;
@@ -36,6 +39,15 @@ namespace IisDark.Hook
             internal int pointY;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct CwpStruct
+        {
+            internal IntPtr lParam;
+            internal IntPtr wParam;
+            internal uint message;
+            internal IntPtr hwnd;
+        }
+
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         internal delegate IntPtr CbtProc(int nCode, IntPtr wParam, IntPtr lParam);
 
@@ -52,8 +64,37 @@ namespace IisDark.Hook
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         internal delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        internal delegate IntPtr GetMsgProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        internal delegate IntPtr CallWndProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        internal delegate IntPtr SubclassProc(
+            IntPtr hWnd,
+            uint uMsg,
+            IntPtr wParam,
+            IntPtr lParam,
+            UIntPtr uIdSubclass,
+            UIntPtr dwRefData);
+
         [DllImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true, CharSet = CharSet.Unicode)]
         internal static extern IntPtr SetWindowsHookEx(int idHook, CbtProc lpfn, IntPtr hMod, uint dwThreadId);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true, CharSet = CharSet.Unicode)]
+        internal static extern IntPtr SetWindowsHookExGetMessage(
+            int idHook,
+            GetMsgProc lpfn,
+            IntPtr hMod,
+            uint dwThreadId);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true, CharSet = CharSet.Unicode)]
+        internal static extern IntPtr SetWindowsHookExCallWndProc(
+            int idHook,
+            CallWndProc lpfn,
+            IntPtr hMod,
+            uint dwThreadId);
 
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -61,6 +102,28 @@ namespace IisDark.Hook
 
         [DllImport("user32.dll")]
         internal static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("comctl32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetWindowSubclass(
+            IntPtr hWnd,
+            SubclassProc pfnSubclass,
+            UIntPtr uIdSubclass,
+            UIntPtr dwRefData);
+
+        [DllImport("comctl32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool RemoveWindowSubclass(
+            IntPtr hWnd,
+            SubclassProc pfnSubclass,
+            UIntPtr uIdSubclass);
+
+        [DllImport("comctl32.dll")]
+        internal static extern IntPtr DefSubclassProc(
+            IntPtr hWnd,
+            uint uMsg,
+            IntPtr wParam,
+            IntPtr lParam);
 
         [DllImport("user32.dll", SetLastError = true)]
         internal static extern IntPtr SetWinEventHook(
@@ -94,6 +157,9 @@ namespace IisDark.Hook
 
         [DllImport("user32.dll")]
         internal static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetDesktopWindow();
 
         [DllImport("user32.dll")]
         internal static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
@@ -136,6 +202,17 @@ namespace IisDark.Hook
             uint msg,
             IntPtr wParam,
             IntPtr lParam);
+
+        [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true, CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool PostMessage(
+            IntPtr hWnd,
+            uint msg,
+            IntPtr wParam,
+            IntPtr lParam);
+
+        [DllImport("user32.dll", EntryPoint = "RegisterWindowMessageW", SetLastError = true, CharSet = CharSet.Unicode)]
+        internal static extern uint RegisterWindowMessage(string lpString);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr OpenThread(uint dwDesiredAccess, bool bInheritHandle, uint dwThreadId);

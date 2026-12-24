@@ -166,6 +166,7 @@ namespace IisDark.Hook
 
                 WindowCache.Clear();
                 DestroyedAtUtc.Clear();
+                ControlBridge.Reset();
                 _workerThread = new Thread(WorkerThreadProc)
                 {
                     IsBackground = true,
@@ -427,6 +428,8 @@ namespace IisDark.Hook
                     }
 
                     DrainQueue();
+                    ControlBridge.CollectCompleted(false);
+                    DrainControlBridgeReports();
                     if (Volatile.Read(ref _shutdownRequested) != 0
                         && Volatile.Read(ref _queueCount) == 0)
                     {
@@ -465,6 +468,16 @@ namespace IisDark.Hook
                 catch (Exception exception)
                 {
                     LogError("drain-queue", exception);
+                }
+
+                try
+                {
+                    ControlBridge.Shutdown();
+                    DrainControlBridgeReports();
+                }
+                catch (Exception exception)
+                {
+                    LogError("shutdown-control-bridge", exception);
                 }
 
                 LogMonitorStopped();
@@ -512,6 +525,14 @@ namespace IisDark.Hook
                     LogError("process-window-event", exception);
                 }
             }
+        }
+
+        private static void DrainControlBridgeReports()
+        {
+            ControlBridge.DrainReports(delegate(string eventName, string[] pairs)
+            {
+                LogEvent(eventName, Fields(pairs));
+            });
         }
 
         private static void ProcessRawEvent(RawWindowEvent raw)
@@ -691,6 +712,19 @@ namespace IisDark.Hook
             }
 
             LogEvent(eventName, fields);
+
+            if (raw.Kind == WindowEventKind.Create || raw.Kind == WindowEventKind.Observe)
+            {
+                ControlBridge.ObserveWindow(
+                    raw.Hwnd,
+                    threadId,
+                    metadata == null ? raw.ClassName : metadata.ClassName,
+                    metadata == null ? raw.Title : metadata.Title);
+            }
+            else if (raw.Kind == WindowEventKind.Destroy)
+            {
+                ControlBridge.OnWindowDestroyed(raw.Hwnd);
+            }
 
             if (raw.Kind == WindowEventKind.Destroy)
             {
@@ -971,6 +1005,15 @@ namespace IisDark.Hook
                                         raw.Parent = parent;
                                         raw.Owner = owner;
                                         raw.HasMetadata = true;
+                                    }
+
+                                    if (raw.HasMetadata)
+                                    {
+                                        ControlBridge.TryInstallAtCreate(
+                                            raw.Hwnd,
+                                            raw.ThreadId,
+                                            raw.ClassName,
+                                            raw.Title);
                                     }
                                 }
 

@@ -12,5 +12,6 @@
     <Compile Include="..\Shared\HookContract.cs" Link="HookContract.cs" />
     <Compile Include="..\Shared\NativeMethods.cs" Link="Diagnostics\NativeMethods.cs" />
     <Reference Include="System.Runtime.InteropServices.RuntimeInformation" />
+    <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 </Project>
