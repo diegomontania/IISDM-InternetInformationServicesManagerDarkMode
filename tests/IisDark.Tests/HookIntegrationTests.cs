@@ -69,7 +69,7 @@ namespace IisDark.Tests
 
             Assert.AreEqual(
                 0,
-                FindRecords(runId).Count,
+                LogRecords.ForRun(runId).Count,
                 "O Hook não deveria ter sido carregado sem as variáveis de ambiente.");
         }
 
@@ -126,119 +126,20 @@ namespace IisDark.Tests
 
         private static List<Dictionary<string, string>> ReadRecords(string runId)
         {
-            List<Dictionary<string, string>> records = FindRecords(runId);
+            List<Dictionary<string, string>> records = LogRecords.ForRun(runId)
+                .Where(record => record.ContainsKey("event") && record["event"] == "domain-initialized")
+                .ToList();
             if (records.Count == 0)
             {
-                Assert.Fail("Nenhum registro com runId=" + runId + " foi encontrado.");
+                Assert.Fail("Nenhum registro domain-initialized com runId=" + runId + " foi encontrado.");
             }
 
             return records;
         }
 
-        private static List<Dictionary<string, string>> FindRecords(string runId)
-        {
-            List<Dictionary<string, string>> matches = new List<Dictionary<string, string>>();
-            string logDirectory = Path.GetDirectoryName(TestPaths.HookLogPath(0));
-            if (!Directory.Exists(logDirectory))
-            {
-                return matches;
-            }
-
-            foreach (string hookLog in Directory.GetFiles(logDirectory, "hook-*.log"))
-            {
-                try
-                {
-                    foreach (string line in File.ReadAllLines(hookLog))
-                    {
-                        Dictionary<string, string> record = ParseLine(line);
-                        if (record.ContainsKey("runId") && record["runId"] == runId)
-                        {
-                            matches.Add(record);
-                        }
-                    }
-                }
-                catch (IOException)
-                {
-                    // Um log pode estar em uso por outro processo; tenta o próximo.
-                }
-            }
-
-            return matches;
-        }
-
         private static Dictionary<string, string> ReadRecord(string runId)
         {
             return ReadRecords(runId)[0];
-        }
-
-        private static Dictionary<string, string> ParseLine(string line)
-        {
-            Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
-            int index = 0;
-            while (index < line.Length)
-            {
-                while (index < line.Length && char.IsWhiteSpace(line[index]))
-                {
-                    index++;
-                }
-
-                int keyStart = index;
-                while (index < line.Length && line[index] != '=' && !char.IsWhiteSpace(line[index]))
-                {
-                    index++;
-                }
-
-                if (index >= line.Length || line[index] != '=')
-                {
-                    break;
-                }
-
-                string key = line.Substring(keyStart, index - keyStart);
-                index++;
-                string value;
-                if (index < line.Length && line[index] == '"')
-                {
-                    index++;
-                    System.Text.StringBuilder builder = new System.Text.StringBuilder();
-                    while (index < line.Length)
-                    {
-                        char character = line[index++];
-                        if (character == '"')
-                        {
-                            break;
-                        }
-
-                        if (character == '\\' && index < line.Length)
-                        {
-                            char escaped = line[index++];
-                            if (escaped == 'n') builder.Append('\n');
-                            else if (escaped == 'r') builder.Append('\r');
-                            else if (escaped == 't') builder.Append('\t');
-                            else builder.Append(escaped);
-                        }
-                        else
-                        {
-                            builder.Append(character);
-                        }
-                    }
-
-                    value = builder.ToString();
-                }
-                else
-                {
-                    int valueStart = index;
-                    while (index < line.Length && !char.IsWhiteSpace(line[index]))
-                    {
-                        index++;
-                    }
-
-                    value = line.Substring(valueStart, index - valueStart);
-                }
-
-                values[key] = value;
-            }
-
-            return values;
         }
 
         private sealed class HostResult

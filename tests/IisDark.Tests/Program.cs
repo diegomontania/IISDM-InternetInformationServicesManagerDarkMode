@@ -11,6 +11,17 @@ namespace IisDark.Tests
             Directory.CreateDirectory(TestPaths.TestLogDirectory);
             Environment.SetEnvironmentVariable("IISDARK_TEST_MODE", "1");
             Environment.SetEnvironmentVariable("IISDARK_TEST_LOG_DIR", TestPaths.TestLogDirectory);
+            try
+            {
+                foreach (string logFile in Directory.GetFiles(TestPaths.TestLogDirectory, "*.log"))
+                {
+                    File.Delete(logFile);
+                }
+            }
+            catch
+            {
+                // Logs antigos não impedem a suíte; cada teste filtra pelo seu runId.
+            }
 
             List<KeyValuePair<string, Action>> tests = new List<KeyValuePair<string, Action>>
             {
@@ -40,7 +51,9 @@ namespace IisDark.Tests
                 Test("Launcher inicia alvo sem tema", LauncherRunnerTests.NoTheme_StartsTargetWithoutHookEnvironment),
                 Test("Launcher usa fallback quando Hook falta", LauncherRunnerTests.MissingHook_FallsBackAndStartsTargetWithoutTheme),
                 Test("Launcher inicia alvo com Hook", LauncherRunnerTests.ThemeRequested_StartsTargetWithHook),
-                Test("Launcher exige elevação para tema", LauncherRunnerTests.ThemeRequested_RequiresElevation)
+                Test("Launcher exige elevação para tema", LauncherRunnerTests.ThemeRequested_RequiresElevation),
+                Test("Monitor registra CBT, WinEvent, threads e shutdown", WindowMonitorIntegrationTests.WindowMonitor_RecordsCbtCreateDestroyAndWinEvent),
+                Test("Monitor inicia só no AppDomain padrão", WindowMonitorIntegrationTests.WindowMonitor_StartsOnlyInDefaultAppDomain)
             };
 
             return TestRunner.Run(tests);
