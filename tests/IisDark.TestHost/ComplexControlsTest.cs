@@ -237,7 +237,7 @@ namespace IisDark.TestHost
                 };
                 CheckBox disabledCheck = new CheckBox
                 {
-                    Text = "Write to the log only.",
+                    Text = "Deny IP addresses based on the number of failed login attempts",
                     AutoSize = true,
                     Location = new Point(600, 460),
                     Enabled = false
@@ -364,6 +364,8 @@ namespace IisDark.TestHost
                     result.DisabledLabelBrightest = BrightestInControl(bitmap, main, disabledLabel);
                     result.DisabledButtonBrightest = BrightestInControl(bitmap, main, disabledButton);
                     result.DisabledTextBoxBrightest = BrightestInControl(bitmap, main, disabledTextBox);
+                    result.DisabledButtonDarkPixels = DarkPixelsInControl(bitmap, main, disabledButton, 0, 0);
+                    result.DisabledCheckDarkPixels = DarkPixelsInControl(bitmap, main, disabledCheck, 20, 0);
                 });
 
                 main.Close();
@@ -492,6 +494,33 @@ namespace IisDark.TestHost
             return Hex(bestColor);
         }
 
+        private static int DarkPixelsInControl(
+            Bitmap bitmap,
+            Form form,
+            Control control,
+            int leftInset,
+            int rightInset)
+        {
+            Point screen = control.PointToScreen(Point.Empty);
+            int left = Math.Max(0, screen.X - form.Left + leftInset);
+            int top = Math.Max(0, screen.Y - form.Top);
+            int right = Math.Min(bitmap.Width, screen.X - form.Left + control.Width - rightInset);
+            int bottom = Math.Min(bitmap.Height, screen.Y - form.Top + control.Height);
+            int count = 0;
+            for (int y = top; y < bottom; y++)
+            {
+                for (int x = left; x < right; x++)
+                {
+                    Color color = bitmap.GetPixel(x, y);
+                    if ((color.R + color.G + color.B) / 3 < 30)
+                    {
+                        count++;
+                    }
+                }
+            }
+            return count;
+        }
+
 
         private static void PumpFor(int milliseconds)
         {
@@ -577,6 +606,8 @@ namespace IisDark.TestHost
         internal string DisabledLabelBrightest;
         internal string DisabledButtonBrightest;
         internal string DisabledTextBoxBrightest;
+        internal int DisabledButtonDarkPixels;
+        internal int DisabledCheckDarkPixels;
 
         internal string ToReportText()
         {
@@ -647,6 +678,8 @@ namespace IisDark.TestHost
             builder.AppendLine("complexTestDisabledLabelBrightest=" + DisabledLabelBrightest);
             builder.AppendLine("complexTestDisabledButtonBrightest=" + DisabledButtonBrightest);
             builder.AppendLine("complexTestDisabledTextBoxBrightest=" + DisabledTextBoxBrightest);
+            builder.AppendLine("complexTestDisabledButtonDarkPixels=" + DisabledButtonDarkPixels);
+            builder.AppendLine("complexTestDisabledCheckDarkPixels=" + DisabledCheckDarkPixels);
             return builder.ToString();
         }
     }

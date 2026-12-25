@@ -85,6 +85,8 @@ namespace IisDark.Tests
                 Assert.AreEqual("FF8C8C92", report["complexTestDisabledLabelBrightest"]);
                 Assert.AreEqual("FF8C8C92", report["complexTestDisabledButtonBrightest"]);
                 Assert.AreEqual("FF8C8C92", report["complexTestDisabledTextBoxBrightest"]);
+                Assert.AreEqual("0", report["complexTestDisabledButtonDarkPixels"]);
+                Assert.AreEqual("0", report["complexTestDisabledCheckDarkPixels"]);
 
                 double brightFraction = double.Parse(
                     report["complexTestScreenshotBrightFraction"],

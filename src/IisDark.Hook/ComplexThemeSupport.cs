@@ -341,6 +341,14 @@ namespace IisDark.Hook
                 Rectangle textBounds = Inset(button.ClientRectangle, button.Padding);
                 CheckBox checkBox = button as CheckBox;
                 RadioButton radioButton = button as RadioButton;
+                bool canClearTextArea = checkBox == null && radioButton == null;
+                Rectangle nativeBounds;
+                bool usedNativeBounds = TryGetNativeButtonTextBounds(button, out nativeBounds);
+                if (usedNativeBounds)
+                {
+                    textBounds = nativeBounds;
+                    canClearTextArea = true;
+                }
                 ContentAlignment checkAlign = checkBox != null
                     ? checkBox.CheckAlign
                     : (radioButton != null ? radioButton.CheckAlign : ContentAlignment.MiddleLeft);
@@ -357,10 +365,32 @@ namespace IisDark.Hook
                     {
                         textBounds.X += glyphWidth;
                         textBounds.Width = Math.Max(0, textBounds.Width - glyphWidth);
+                        canClearTextArea = true;
                     }
                     else if ((checkAlign & right) != 0)
                     {
                         textBounds.Width = Math.Max(0, textBounds.Width - glyphWidth);
+                        canClearTextArea = true;
+                    }
+                }
+
+                if (canClearTextArea)
+                {
+                    Rectangle clearBounds = textBounds;
+                    if (!usedNativeBounds && checkBox == null && radioButton == null)
+                    {
+                        // Em Button a área de texto é quase todo o cliente; recuar evita
+                        // apagar a borda desenhada pelo FlatStyle.
+                        clearBounds.Inflate(-2, -2);
+                        if (clearBounds.Width <= 0 || clearBounds.Height <= 0)
+                        {
+                            clearBounds = textBounds;
+                        }
+                    }
+
+                    using (SolidBrush background = new SolidBrush(button.BackColor))
+                    {
+                        e.Graphics.FillRectangle(background, clearBounds);
                     }
                 }
 
@@ -379,6 +409,67 @@ namespace IisDark.Hook
             catch
             {
                 // Mantém o último desenho válido; pintura não pode propagar exceção.
+            }
+        }
+
+        private static bool TryGetNativeButtonTextBounds(
+            ButtonBase button,
+            out Rectangle textBounds)
+        {
+            textBounds = Rectangle.Empty;
+            try
+            {
+                PropertyInfo adapterProperty = typeof(ButtonBase).GetProperty(
+                    "Adapter",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                if (adapterProperty == null)
+                {
+                    return false;
+                }
+
+                object adapter = adapterProperty.GetValue(button, null);
+                if (adapter == null)
+                {
+                    return false;
+                }
+
+                MethodInfo layoutMethod = adapter.GetType().GetMethod(
+                    "Layout",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    Type.EmptyTypes,
+                    null);
+                if (layoutMethod == null)
+                {
+                    return false;
+                }
+
+                object layout = layoutMethod.Invoke(adapter, null);
+                if (layout == null)
+                {
+                    return false;
+                }
+
+                FieldInfo textBoundsField = layout.GetType().GetField(
+                    "textBounds",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (textBoundsField == null)
+                {
+                    return false;
+                }
+
+                Rectangle bounds = (Rectangle)textBoundsField.GetValue(layout);
+                if (bounds.Width <= 0 || bounds.Height <= 0)
+                {
+                    return false;
+                }
+
+                textBounds = bounds;
+                return true;
+            }
+            catch
+            {
+                return false;
             }
         }
 
