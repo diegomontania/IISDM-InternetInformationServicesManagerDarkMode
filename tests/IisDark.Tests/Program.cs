@@ -64,7 +64,8 @@ namespace IisDark.Tests
                 Test("Pontos de mensagem isolados têm limites de cobertura", VisualProofIntegrationTests.VisualProof_MessagePointsShowTimingLimits),
                 Test("Ciclo de vida visual coexiste com hooks e subclasses de terceiros", LifecycleIntegrationTests.Lifecycle_VisualSubclassCoexistsWithThirdPartyHooksAndSubclasses),
                 Test("Ciclo de vida late encaminha WM_NCDESTROY para subclasse externa", LifecycleIntegrationTests.Lifecycle_LateSubclassChainForwardsNcDestroyToThirdPartySubclass),
-                Test("Motor classifica e tematiza controles adicionados depois", ThemeEngineIntegrationTests.ThemeEngine_ClassifiesControlsAndThemesThoseAddedLater)
+                Test("Motor classifica e tematiza controles adicionados depois", ThemeEngineIntegrationTests.ThemeEngine_ClassifiesControlsAndThemesThoseAddedLater),
+                Test("Controles complexos ficam escuros e classificados", ComplexControlsIntegrationTests.ComplexControls_ThemeAndStateCoverage)
             };
 
             return TestRunner.Run(tests);

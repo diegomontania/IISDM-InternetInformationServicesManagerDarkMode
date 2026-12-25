@@ -8,6 +8,8 @@ namespace IisDark.Hook
 
         internal static readonly Color Background = Color.FromArgb(30, 30, 30);
         internal static readonly Color Surface = Color.FromArgb(45, 45, 48);
+        internal static readonly Color SurfaceAlt = Color.FromArgb(38, 38, 42);
+        internal static readonly Color SurfaceRaised = Color.FromArgb(58, 58, 65);
         internal static readonly Color SurfaceFocused = Color.FromArgb(52, 52, 57);
         internal static readonly Color ToolStripBackground = Color.FromArgb(40, 40, 44);
         internal static readonly Color Text = Color.FromArgb(238, 238, 238);

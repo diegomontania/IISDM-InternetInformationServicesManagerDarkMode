@@ -58,6 +58,7 @@ namespace IisDark.Hook
             {
                 IisDarkToolStripTheme.ApplyGlobal();
                 IisVisualColors.TryPatchFrom(rootControl);
+                ComplexThemeSupport.DiscoverComponents(rootControl);
             }
             catch
             {
@@ -186,20 +187,47 @@ namespace IisDark.Hook
 
             if (control is ListView)
             {
-                SetDefault(data, ThemeStrategy.OwnerDraw, ThemeState.Partial, "listview-header-ownerdraw");
+                SetDefault(data, ThemeStrategy.OwnerDraw, ThemeState.Themed, "listview-ownerdraw");
                 return;
             }
 
             if (control is TreeView)
             {
-                SetDefault(data, ThemeStrategy.Properties, ThemeState.Partial, "treeview-states-phase2");
+                SetDefault(data, ThemeStrategy.OwnerDraw, ThemeState.Themed, "treeview-ownerdraw");
                 return;
             }
 
-            if (control is DataGridView
-                || control is PropertyGrid
-                || control is TabControl
-                || control is RichTextBox)
+            if (control is TabControl)
+            {
+                SetDefault(data, ThemeStrategy.OwnerDraw, ThemeState.Themed, "tabcontrol-ownerdraw-tabs");
+                return;
+            }
+
+            if (control is DataGridView)
+            {
+                SetDefault(data, ThemeStrategy.Properties, ThemeState.Themed, "datagridview-styles");
+                return;
+            }
+
+            if (control is PropertyGrid)
+            {
+                SetDefault(data, ThemeStrategy.Properties, ThemeState.Themed, "propertygrid-palette");
+                return;
+            }
+
+            if (ns == "System.Windows.Forms.PropertyGridInternal")
+            {
+                SetDefault(data, ThemeStrategy.Properties, ThemeState.Themed, "propertygrid-internal");
+                return;
+            }
+
+            if (control is ComboBox)
+            {
+                SetDefault(data, ThemeStrategy.Properties, ThemeState.Themed, "combobox-ownerdraw-items");
+                return;
+            }
+
+            if (control is RichTextBox)
             {
                 SetDefault(data, ThemeStrategy.Properties, ThemeState.Partial, "complex-control-phase2");
                 return;
@@ -435,6 +463,11 @@ namespace IisDark.Hook
             if (control.ForeColor != foreground)
             {
                 control.ForeColor = foreground;
+                changed = true;
+            }
+
+            if (ComplexThemeSupport.Apply(control, foreground))
+            {
                 changed = true;
             }
 

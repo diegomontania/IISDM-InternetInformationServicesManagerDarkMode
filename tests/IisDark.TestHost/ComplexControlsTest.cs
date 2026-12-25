@@ -1,0 +1,543 @@
+using System;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using IisDark.Hook;
+
+namespace IisDark.TestHost
+{
+    internal sealed class ComplexControlsForm : Form
+    {
+        internal ToolTip Tip;
+    }
+
+    internal sealed class ComplexSampleOptions
+    {
+        public ComplexSampleOptions()
+        {
+            Nome = "Exemplo";
+            Ativo = true;
+            Quantidade = 3;
+        }
+
+        public string Nome { get; set; }
+        public bool Ativo { get; set; }
+        public int Quantidade { get; set; }
+    }
+
+    internal static class ComplexControlsTest
+    {
+        internal static ComplexControlsTestReport Run(string runId)
+        {
+            string tag = string.IsNullOrEmpty(runId)
+                ? Guid.NewGuid().ToString("N").Substring(0, 8)
+                : runId;
+            ComplexControlsTestReport result = new ComplexControlsTestReport
+            {
+                MainTitle = "IisDark Complex Controls " + tag
+            };
+            ComplexControlsForm main = null;
+            try
+            {
+                result.Ready = HookRuntime.WaitUntilReady(5000);
+                main = new ComplexControlsForm
+                {
+                    Text = result.MainTitle,
+                    StartPosition = FormStartPosition.Manual,
+                    Location = new Point(40, 40),
+                    ClientSize = new Size(1020, 690),
+                    BackColor = SystemColors.Control
+                };
+                main.Tip = new ToolTip();
+
+                Panel host = new Panel
+                {
+                    Dock = DockStyle.Fill,
+                    BackColor = SystemColors.Control
+                };
+                MenuStrip menu = new MenuStrip { Dock = DockStyle.Top };
+                ToolStripMenuItem fileMenu = new ToolStripMenuItem("Arquivo");
+                fileMenu.DropDownItems.Add(new ToolStripMenuItem("Novo"));
+                fileMenu.DropDownItems.Add(new ToolStripMenuItem("Desabilitado") { Enabled = false });
+                fileMenu.DropDownItems.Add(new ToolStripSeparator());
+                fileMenu.DropDownItems.Add(new ToolStripMenuItem("Sair"));
+                menu.Items.Add(fileMenu);
+                main.MainMenuStrip = menu;
+
+                StatusStrip status = new StatusStrip { Dock = DockStyle.Bottom };
+                status.Items.Add(new ToolStripStatusLabel("Pronto"));
+
+                ListView list = new ListView
+                {
+                    View = View.Details,
+                    FullRowSelect = true,
+                    MultiSelect = false,
+                    HideSelection = false,
+                    Location = new Point(10, 10),
+                    Size = new Size(450, 180)
+                };
+                list.Columns.Add("Nome", 220);
+                list.Columns.Add("Estado", 90);
+                list.Columns.Add("Descrição", 130);
+                ImageList images = new ImageList
+                {
+                    ImageSize = new Size(16, 16),
+                    ColorDepth = ColorDepth.Depth32Bit
+                };
+                images.Images.Add(SystemIcons.Application.ToBitmap());
+                list.SmallImageList = images;
+                list.Items.Add(new ListViewItem(new string[] { "Site A", "Iniciado", "Principal" }, 0));
+                list.Items.Add(new ListViewItem(new string[] { "Site B", "Parado", "Secundário" }, 0));
+                list.Items.Add(new ListViewItem(new string[] { "Site C", "Iniciado", "Teste" }, 0));
+
+                TreeView tree = new TreeView
+                {
+                    Location = new Point(470, 10),
+                    Size = new Size(240, 180),
+                    HideSelection = false
+                };
+                TreeNode root = new TreeNode("Servidor");
+                root.Nodes.Add(new TreeNode("Sites"));
+                root.Nodes.Add(new TreeNode("Application Pools"));
+                tree.Nodes.Add(root);
+                tree.ImageList = images;
+                root.ImageIndex = 0;
+                root.Nodes[0].ImageIndex = 0;
+                root.Nodes[1].ImageIndex = 0;
+
+                DataGridView grid = new DataGridView
+                {
+                    Location = new Point(720, 10),
+                    Size = new Size(290, 180),
+                    AllowUserToAddRows = false,
+                    AllowUserToDeleteRows = false,
+                    RowHeadersVisible = false,
+                    SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                    MultiSelect = false
+                };
+                grid.Columns.Add("Nome", "Nome");
+                grid.Columns.Add("Valor", "Valor");
+                grid.Rows.Add("Um", "1");
+                grid.Rows.Add("Dois", "2");
+                grid.Rows.Add("Três", "3");
+
+                PropertyGrid propertyGrid = new PropertyGrid
+                {
+                    Location = new Point(10, 200),
+                    Size = new Size(450, 250),
+                    SelectedObject = new ComplexSampleOptions()
+                };
+
+                TabControl tabs = new TabControl
+                {
+                    Location = new Point(470, 200),
+                    Size = new Size(300, 250)
+                };
+                TabPage generalPage = new TabPage("Geral");
+                generalPage.Controls.Add(new Label
+                {
+                    Text = "Página geral",
+                    AutoSize = true,
+                    Location = new Point(12, 16)
+                });
+                TabPage advancedPage = new TabPage("Avançado");
+                advancedPage.Controls.Add(new Label
+                {
+                    Text = "Página avançada",
+                    AutoSize = true,
+                    Location = new Point(12, 16)
+                });
+                advancedPage.Controls.Add(new CheckBox
+                {
+                    Text = "Ativar opção",
+                    AutoSize = true,
+                    Location = new Point(12, 44)
+                });
+                tabs.TabPages.Add(generalPage);
+                tabs.TabPages.Add(advancedPage);
+
+                ComboBox combo = new ComboBox
+                {
+                    Location = new Point(790, 205),
+                    Size = new Size(210, 24),
+                    DropDownStyle = ComboBoxStyle.DropDownList
+                };
+                combo.Items.Add("Primeira opção");
+                combo.Items.Add("Segunda opção");
+                combo.Items.Add("Terceira opção");
+                combo.SelectedIndex = 1;
+
+                Button imageButton = new Button
+                {
+                    Location = new Point(790, 245),
+                    Size = new Size(210, 32),
+                    Text = "Ação com ícone",
+                    Image = SystemIcons.Application.ToBitmap(),
+                    ImageAlign = ContentAlignment.MiddleLeft,
+                    TextAlign = ContentAlignment.MiddleRight
+                };
+                ContextMenuStrip context = new ContextMenuStrip();
+                context.Items.Add(new ToolStripMenuItem("Abrir"));
+                context.Items.Add(new ToolStripMenuItem("Desabilitado") { Enabled = false });
+                context.Items.Add(new ToolStripSeparator());
+                context.Items.Add(new ToolStripMenuItem("Sair"));
+                imageButton.ContextMenuStrip = context;
+                main.Tip.SetToolTip(imageButton, "Tooltip escuro do botão");
+
+                LinkLabel link = new LinkLabel
+                {
+                    Text = "Link de ajuda",
+                    AutoSize = true,
+                    Location = new Point(790, 292)
+                };
+                Label tipLabel = new Label
+                {
+                    Text = "Controles complexos",
+                    AutoSize = true,
+                    Location = new Point(790, 325)
+                };
+
+                host.Controls.Add(list);
+                host.Controls.Add(tree);
+                host.Controls.Add(grid);
+                host.Controls.Add(propertyGrid);
+                host.Controls.Add(tabs);
+                host.Controls.Add(combo);
+                host.Controls.Add(imageButton);
+                host.Controls.Add(link);
+                host.Controls.Add(tipLabel);
+                main.Controls.Add(host);
+                main.Controls.Add(menu);
+                main.Controls.Add(status);
+
+                main.Show();
+                result.MainHwnd = main.Handle;
+                PumpFor(900);
+
+                list.Focus();
+                list.Items[1].Selected = true;
+                list.Items[1].Focused = true;
+                list.FocusedItem = list.Items[1];
+                PumpFor(150);
+
+                tree.SelectedNode = root.Nodes[0];
+                root.Expand();
+                tree.Focus();
+                PumpFor(150);
+
+                tabs.SelectedIndex = 1;
+                combo.Focus();
+                combo.SelectedIndex = 2;
+                grid.CurrentCell = grid.Rows[1].Cells[0];
+                grid.Rows[1].Selected = true;
+                PumpFor(400);
+
+                context.Show(imageButton, new Point(0, imageButton.Height));
+                PumpFor(350);
+                result.ContextShown = context.Visible;
+                result.ContextRenderer = RendererName(context.Renderer);
+                result.ContextBack = Hex(context.BackColor);
+                result.ContextItemFore = context.Items.Count > 0
+                    ? Hex(context.Items[0].ForeColor)
+                    : string.Empty;
+                result.ContextHwnd = context.Handle;
+                // O dropdown é fechado pelo Form; Close manual aqui provocava
+                // uma exceção nativa no encerramento do processo.
+
+                result.ListOwnerDraw = list.OwnerDraw;
+                result.ListItems = list.Items.Count;
+                result.ListColumns = list.Columns.Count;
+                result.ListSelected = list.SelectedItems.Count;
+                result.ListSelectedIndex = list.SelectedIndices.Count > 0
+                    ? list.SelectedIndices[0]
+                    : -1;
+                result.TreeDrawMode = tree.DrawMode.ToString();
+                result.TreeHotTracking = tree.HotTracking;
+                result.TreeExpanded = root.IsExpanded;
+                result.TreeSelected = tree.SelectedNode == null ? string.Empty : tree.SelectedNode.Text;
+
+                result.GridHeadersVisual = grid.EnableHeadersVisualStyles;
+                result.GridBackground = Hex(grid.BackgroundColor);
+                result.GridLine = Hex(grid.GridColor);
+                result.GridBack = Hex(grid.DefaultCellStyle.BackColor);
+                result.GridFore = Hex(grid.DefaultCellStyle.ForeColor);
+                result.GridSelectionBack = Hex(grid.DefaultCellStyle.SelectionBackColor);
+                result.GridSelectionFore = Hex(grid.DefaultCellStyle.SelectionForeColor);
+                result.GridAlternatingBack = Hex(grid.AlternatingRowsDefaultCellStyle.BackColor);
+                result.GridHeaderBack = Hex(grid.ColumnHeadersDefaultCellStyle.BackColor);
+
+                result.PropertyBack = Hex(propertyGrid.BackColor);
+                result.PropertyViewBack = Hex(propertyGrid.ViewBackColor);
+                result.PropertyCategory = Hex(propertyGrid.CategoryForeColor);
+                result.PropertyCommandsBack = Hex(propertyGrid.CommandsBackColor);
+                result.PropertyHelpBack = Hex(propertyGrid.HelpBackColor);
+                result.PropertyLine = Hex(propertyGrid.LineColor);
+
+                result.TabsDrawMode = tabs.DrawMode.ToString();
+                result.TabsSelected = tabs.SelectedIndex;
+                result.TabsBack = Hex(tabs.BackColor);
+                result.TabPageBack = Hex(tabs.SelectedTab.BackColor);
+
+                result.ComboDrawMode = combo.DrawMode.ToString();
+                result.ComboFlatStyle = combo.FlatStyle.ToString();
+                result.ComboBack = Hex(combo.BackColor);
+                result.ComboFore = Hex(combo.ForeColor);
+                result.ComboSelected = combo.SelectedIndex;
+
+                result.MenuRenderer = RendererName(ToolStripManager.Renderer);
+                result.MenuBack = Hex(menu.BackColor);
+                result.MenuItemFore = menu.Items.Count > 0
+                    ? Hex(menu.Items[0].ForeColor)
+                    : string.Empty;
+                result.StatusBack = Hex(status.BackColor);
+                result.ToolTipOwnerDraw = main.Tip.OwnerDraw;
+                result.ToolTipBack = Hex(main.Tip.BackColor);
+                result.ToolTipFore = Hex(main.Tip.ForeColor);
+                result.ImagePresent = imageButton.Image != null;
+                result.ListImages = list.SmallImageList == null ? 0 : list.SmallImageList.Images.Count;
+                result.LinkColor = Hex(link.LinkColor);
+
+                CaptureScreenshot(main, result);
+
+                main.Close();
+                PumpFor(300);
+                result.MainClosed = true;
+                context.Dispose();
+                main.Tip.Dispose();
+                images.Dispose();
+            }
+            catch (Exception exception)
+            {
+                result.Error = exception.ToString();
+            }
+            finally
+            {
+                try
+                {
+                    if (main != null)
+                    {
+                        main.Dispose();
+                    }
+                }
+                catch
+                {
+                }
+
+                try
+                {
+                    result.Shutdown = HookRuntime.Shutdown(5000);
+                }
+                catch
+                {
+                }
+            }
+
+            return result;
+        }
+
+        private static string RendererName(ToolStripRenderer renderer)
+        {
+            return renderer == null ? string.Empty : renderer.GetType().Name;
+        }
+
+        private static void CaptureScreenshot(Form form, ComplexControlsTestReport result)
+        {
+            using (Bitmap bitmap = new Bitmap(form.Width, form.Height))
+            {
+                form.DrawToBitmap(bitmap, new Rectangle(0, 0, bitmap.Width, bitmap.Height));
+                long bright = 0;
+                long samples = 0;
+                double sum = 0;
+                for (int y = 0; y < bitmap.Height; y += 7)
+                {
+                    for (int x = 0; x < bitmap.Width; x += 7)
+                    {
+                        Color color = bitmap.GetPixel(x, y);
+                        sum += (color.R + color.G + color.B) / 3.0;
+                        if (color.R > 200 && color.G > 200 && color.B > 200)
+                        {
+                            bright++;
+                        }
+                        samples++;
+                    }
+                }
+
+                result.ScreenshotWidth = bitmap.Width;
+                result.ScreenshotHeight = bitmap.Height;
+                result.ScreenshotBrightFraction = samples == 0
+                    ? "0"
+                    : ((double)bright / samples).ToString("0.0000", CultureInfo.InvariantCulture);
+                result.ScreenshotMeanLuma = samples == 0
+                    ? "0"
+                    : (sum / samples).ToString("0.00", CultureInfo.InvariantCulture);
+                string screenshotPath = Environment.GetEnvironmentVariable("IISDARK_TESTHOST_SCREENSHOT");
+                if (!string.IsNullOrEmpty(screenshotPath))
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(screenshotPath));
+                        bitmap.Save(screenshotPath, System.Drawing.Imaging.ImageFormat.Png);
+                        result.ScreenshotSaved = true;
+                    }
+                    catch (Exception exception)
+                    {
+                        result.ScreenshotError = exception.Message;
+                    }
+                }
+            }
+        }
+
+        private static string Hex(Color color)
+        {
+            return color.ToArgb().ToString("X8");
+        }
+
+        private static void PumpFor(int milliseconds)
+        {
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(milliseconds);
+            while (DateTime.UtcNow < deadline)
+            {
+                Application.DoEvents();
+                Thread.Sleep(10);
+            }
+        }
+    }
+
+    internal sealed class ComplexControlsTestReport
+    {
+        internal string MainTitle;
+        internal IntPtr MainHwnd;
+        internal bool Ready;
+        internal bool MainClosed;
+        internal bool Shutdown;
+        internal string Error;
+        internal string ScreenshotError;
+        internal bool ScreenshotSaved;
+        internal int ScreenshotWidth;
+        internal int ScreenshotHeight;
+        internal string ScreenshotBrightFraction;
+        internal string ScreenshotMeanLuma;
+
+        internal bool ListOwnerDraw;
+        internal int ListItems;
+        internal int ListColumns;
+        internal int ListSelected;
+        internal int ListSelectedIndex;
+        internal string TreeDrawMode;
+        internal bool TreeHotTracking;
+        internal bool TreeExpanded;
+        internal string TreeSelected;
+
+        internal bool GridHeadersVisual;
+        internal string GridBackground;
+        internal string GridLine;
+        internal string GridBack;
+        internal string GridFore;
+        internal string GridSelectionBack;
+        internal string GridSelectionFore;
+        internal string GridAlternatingBack;
+        internal string GridHeaderBack;
+
+        internal string PropertyBack;
+        internal string PropertyViewBack;
+        internal string PropertyCategory;
+        internal string PropertyCommandsBack;
+        internal string PropertyHelpBack;
+        internal string PropertyLine;
+
+        internal string TabsDrawMode;
+        internal int TabsSelected;
+        internal string TabsBack;
+        internal string TabPageBack;
+        internal string ComboDrawMode;
+        internal string ComboFlatStyle;
+        internal string ComboBack;
+        internal string ComboFore;
+        internal int ComboSelected;
+
+        internal bool ContextShown;
+        internal IntPtr ContextHwnd;
+        internal string ContextRenderer;
+        internal string ContextBack;
+        internal string ContextItemFore;
+        internal string MenuRenderer;
+        internal string MenuBack;
+        internal string MenuItemFore;
+        internal string StatusBack;
+        internal bool ToolTipOwnerDraw;
+        internal string ToolTipBack;
+        internal string ToolTipFore;
+        internal bool ImagePresent;
+        internal int ListImages;
+        internal string LinkColor;
+
+        internal string ToReportText()
+        {
+            StringBuilder builder = new StringBuilder();
+            builder.AppendLine("complexTestMainTitle=" + MainTitle);
+            builder.AppendLine("complexTestMainHwnd=0x" + MainHwnd.ToInt64().ToString("X"));
+            builder.AppendLine("complexTestReady=" + Ready);
+            builder.AppendLine("complexTestMainClosed=" + MainClosed);
+            builder.AppendLine("complexTestShutdown=" + Shutdown);
+            builder.AppendLine("complexTestError=" + (Error ?? string.Empty));
+            builder.AppendLine("complexTestScreenshotError=" + (ScreenshotError ?? string.Empty));
+            builder.AppendLine("complexTestScreenshotSaved=" + ScreenshotSaved);
+            builder.AppendLine("complexTestScreenshotWidth=" + ScreenshotWidth);
+            builder.AppendLine("complexTestScreenshotHeight=" + ScreenshotHeight);
+            builder.AppendLine("complexTestScreenshotBrightFraction=" + ScreenshotBrightFraction);
+            builder.AppendLine("complexTestScreenshotMeanLuma=" + ScreenshotMeanLuma);
+            builder.AppendLine("complexTestListOwnerDraw=" + ListOwnerDraw);
+            builder.AppendLine("complexTestListItems=" + ListItems);
+            builder.AppendLine("complexTestListColumns=" + ListColumns);
+            builder.AppendLine("complexTestListSelected=" + ListSelected);
+            builder.AppendLine("complexTestListSelectedIndex=" + ListSelectedIndex);
+            builder.AppendLine("complexTestTreeDrawMode=" + TreeDrawMode);
+            builder.AppendLine("complexTestTreeHotTracking=" + TreeHotTracking);
+            builder.AppendLine("complexTestTreeExpanded=" + TreeExpanded);
+            builder.AppendLine("complexTestTreeSelected=" + TreeSelected);
+            builder.AppendLine("complexTestGridHeadersVisual=" + GridHeadersVisual);
+            builder.AppendLine("complexTestGridBackground=" + GridBackground);
+            builder.AppendLine("complexTestGridLine=" + GridLine);
+            builder.AppendLine("complexTestGridBack=" + GridBack);
+            builder.AppendLine("complexTestGridFore=" + GridFore);
+            builder.AppendLine("complexTestGridSelectionBack=" + GridSelectionBack);
+            builder.AppendLine("complexTestGridSelectionFore=" + GridSelectionFore);
+            builder.AppendLine("complexTestGridAlternatingBack=" + GridAlternatingBack);
+            builder.AppendLine("complexTestGridHeaderBack=" + GridHeaderBack);
+            builder.AppendLine("complexTestPropertyBack=" + PropertyBack);
+            builder.AppendLine("complexTestPropertyViewBack=" + PropertyViewBack);
+            builder.AppendLine("complexTestPropertyCategory=" + PropertyCategory);
+            builder.AppendLine("complexTestPropertyCommandsBack=" + PropertyCommandsBack);
+            builder.AppendLine("complexTestPropertyHelpBack=" + PropertyHelpBack);
+            builder.AppendLine("complexTestPropertyLine=" + PropertyLine);
+            builder.AppendLine("complexTestTabsDrawMode=" + TabsDrawMode);
+            builder.AppendLine("complexTestTabsSelected=" + TabsSelected);
+            builder.AppendLine("complexTestTabsBack=" + TabsBack);
+            builder.AppendLine("complexTestTabPageBack=" + TabPageBack);
+            builder.AppendLine("complexTestComboDrawMode=" + ComboDrawMode);
+            builder.AppendLine("complexTestComboFlatStyle=" + ComboFlatStyle);
+            builder.AppendLine("complexTestComboBack=" + ComboBack);
+            builder.AppendLine("complexTestComboFore=" + ComboFore);
+            builder.AppendLine("complexTestComboSelected=" + ComboSelected);
+            builder.AppendLine("complexTestContextShown=" + ContextShown);
+            builder.AppendLine("complexTestContextHwnd=0x" + ContextHwnd.ToInt64().ToString("X"));
+            builder.AppendLine("complexTestContextRenderer=" + ContextRenderer);
+            builder.AppendLine("complexTestContextBack=" + ContextBack);
+            builder.AppendLine("complexTestContextItemFore=" + ContextItemFore);
+            builder.AppendLine("complexTestMenuRenderer=" + MenuRenderer);
+            builder.AppendLine("complexTestMenuBack=" + MenuBack);
+            builder.AppendLine("complexTestMenuItemFore=" + MenuItemFore);
+            builder.AppendLine("complexTestStatusBack=" + StatusBack);
+            builder.AppendLine("complexTestToolTipOwnerDraw=" + ToolTipOwnerDraw);
+            builder.AppendLine("complexTestToolTipBack=" + ToolTipBack);
+            builder.AppendLine("complexTestToolTipFore=" + ToolTipFore);
+            builder.AppendLine("complexTestImagePresent=" + ImagePresent);
+            builder.AppendLine("complexTestListImages=" + ListImages);
+            builder.AppendLine("complexTestLinkColor=" + LinkColor);
+            return builder.ToString();
+        }
+    }
+}

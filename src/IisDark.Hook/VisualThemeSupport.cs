@@ -320,6 +320,44 @@ namespace IisDark.Hook
         {
             RoundedEdges = false;
         }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            try
+            {
+                if (e.Item != null)
+                {
+                    e.TextColor = e.Item.Enabled
+                        ? ThemePalette.Text
+                        : ThemePalette.TextDisabled;
+                }
+
+                base.OnRenderItemText(e);
+            }
+            catch
+            {
+                // O desenho padrão do renderer continua disposto como fallback.
+            }
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            try
+            {
+                if (e.Item != null)
+                {
+                    e.ArrowColor = e.Item.Enabled
+                        ? ThemePalette.Text
+                        : ThemePalette.TextDisabled;
+                }
+
+                base.OnRenderArrow(e);
+            }
+            catch
+            {
+                // A seta padrão do renderer continua disposta como fallback.
+            }
+        }
     }
 
     internal static class IisDarkToolStripTheme
@@ -560,14 +598,150 @@ namespace IisDark.Hook
             object sender,
             DrawListViewItemEventArgs e)
         {
-            e.DrawDefault = true;
+            try
+            {
+            ListView listView = sender as ListView;
+            if (listView == null || e.Item == null || listView.View != View.Details)
+            {
+                e.DrawDefault = true;
+                return;
+            }
+
+            bool grayed = !listView.Enabled
+                || (e.State & ListViewItemStates.Grayed) != 0;
+            Color background = e.Item.Selected
+                ? ThemePalette.Selection
+                : ((e.State & ListViewItemStates.Hot) != 0
+                    ? ThemePalette.Hover
+                    : ThemePalette.Surface);
+            Color foreground = grayed ? ThemePalette.TextDisabled : ThemePalette.Text;
+            using (SolidBrush backgroundBrush = new SolidBrush(background))
+            {
+                e.Graphics.FillRectangle(backgroundBrush, e.Bounds);
+            }
+
+            int count = e.Item.SubItems.Count;
+            int columnLeft = e.Bounds.Left;
+            for (int index = 0; index < count; index++)
+            {
+                ListViewItem.ListViewSubItem subItem = e.Item.SubItems[index];
+                int columnWidth = index < listView.Columns.Count
+                    ? listView.Columns[index].Width
+                    : subItem.Bounds.Width;
+                Rectangle bounds = new Rectangle(
+                    columnLeft,
+                    e.Bounds.Top,
+                    columnWidth,
+                    e.Bounds.Height);
+                columnLeft += columnWidth;
+                if (bounds.Width <= 0 || bounds.Height <= 0)
+                {
+                    continue;
+                }
+
+                int textLeft = bounds.Left + 4;
+                if (index == 0)
+                {
+                    Image image = ResolveItemImage(e.Item);
+                    if (image != null)
+                    {
+                        try
+                        {
+                            int top = bounds.Top + Math.Max(0, (bounds.Height - image.Height) / 2);
+                            e.Graphics.DrawImage(image, new Rectangle(bounds.Left + 2, top, image.Width, image.Height));
+                            textLeft = bounds.Left + image.Width + 6;
+                        }
+                        catch
+                        {
+                            // O texto continua sendo desenhado mesmo se o ícone falhar.
+                        }
+                    }
+                }
+
+                Rectangle textBounds = new Rectangle(
+                    textLeft,
+                    bounds.Top,
+                    Math.Max(0, bounds.Right - textLeft - 4),
+                    bounds.Height);
+                if (textBounds.Width <= 0)
+                {
+                    continue;
+                }
+
+                TextFormatFlags flags = TextFormatFlags.Left
+                    | TextFormatFlags.VerticalCenter
+                    | TextFormatFlags.EndEllipsis
+                    | TextFormatFlags.NoPrefix
+                    | TextFormatFlags.SingleLine;
+                HorizontalAlignment alignment = HorizontalAlignment.Left;
+                if (index < listView.Columns.Count)
+                {
+                    alignment = listView.Columns[index].TextAlign;
+                }
+                if (alignment == HorizontalAlignment.Center)
+                {
+                    flags &= ~TextFormatFlags.Left;
+                    flags |= TextFormatFlags.HorizontalCenter;
+                }
+                else if (alignment == HorizontalAlignment.Right)
+                {
+                    flags &= ~TextFormatFlags.Left;
+                    flags |= TextFormatFlags.Right;
+                }
+
+                Font font = subItem.Font ?? e.Item.Font ?? listView.Font;
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    subItem.Text ?? string.Empty,
+                    font,
+                    textBounds,
+                    foreground,
+                    flags);
+            }
+
+            if ((e.State & ListViewItemStates.Focused) != 0)
+            {
+                ControlPaint.DrawFocusRectangle(e.Graphics, e.Bounds, foreground, background);
+            }
+            }
+            catch
+            {
+                e.DrawDefault = true;
+            }
         }
 
         private static void OnDrawSubItem(
             object sender,
             DrawListViewSubItemEventArgs e)
         {
-            e.DrawDefault = true;
+            // A linha completa (inclusive todas as colunas e o ícone) é desenhada em OnDrawItem.
+        }
+
+        private static Image ResolveItemImage(ListViewItem item)
+        {
+            try
+            {
+                if (item == null || item.ImageList == null)
+                {
+                    return null;
+                }
+
+                if (!string.IsNullOrEmpty(item.ImageKey))
+                {
+                    return item.ImageList.Images[item.ImageKey];
+                }
+
+                if (item.ImageIndex >= 0 && item.ImageIndex < item.ImageList.Images.Count)
+                {
+                    return item.ImageList.Images[item.ImageIndex];
+                }
+            }
+            catch
+            {
+                // Um ImageList sem imagem não deve impedir o desenho da linha.
+            }
+
+            return null;
         }
 
         private static void OnDrawColumnHeader(
@@ -579,9 +753,12 @@ namespace IisDark.Hook
             {
                 ScheduleStretch(listView);
             }
-            Color background = Color.FromArgb(42, 42, 46);
-            Color foreground = Color.FromArgb(238, 238, 238);
-            Color separator = Color.FromArgb(75, 75, 80);
+            bool enabled = listView == null || listView.Enabled;
+            Color background = (e.State & ListViewItemStates.Hot) != 0
+                ? ThemePalette.Hover
+                : ThemePalette.SurfaceRaised;
+            Color foreground = enabled ? ThemePalette.Text : ThemePalette.TextDisabled;
+            Color separator = ThemePalette.Border;
             using (SolidBrush brush = new SolidBrush(background))
             {
                 e.Graphics.FillRectangle(brush, e.Bounds);
