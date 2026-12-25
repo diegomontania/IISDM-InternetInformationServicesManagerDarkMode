@@ -44,6 +44,7 @@ namespace IisDark.Hook
         internal static bool Apply(Control control, Color foreground)
         {
             bool changed = false;
+            changed |= NativeScrollBarTheme.Apply(control);
             DataGridView dataGridView = control as DataGridView;
             if (dataGridView != null)
             {

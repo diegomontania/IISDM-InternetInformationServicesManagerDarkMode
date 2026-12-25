@@ -24,6 +24,7 @@ namespace IisDark.TestHost
                 bool runComplexControlsTest = Array.IndexOf(args, "--complex-controls-test") >= 0;
                 bool runColorResetTest = Array.IndexOf(args, "--color-reset-test") >= 0;
                 bool runMessageBoxTest = Array.IndexOf(args, "--messagebox-test") >= 0;
+                bool runScrollbarTest = Array.IndexOf(args, "--scrollbar-test") >= 0;
                 string reportPath = Environment.GetEnvironmentVariable("IISDARK_TESTHOST_REPORT");
                 string runId = Environment.GetEnvironmentVariable("IISDARK_RUN_ID") ?? string.Empty;
 
@@ -81,6 +82,12 @@ namespace IisDark.TestHost
                     messageBoxReport = MessageBoxTest.Run(runId);
                 }
 
+                ScrollBarTestReport scrollBarReport = null;
+                if (runScrollbarTest)
+                {
+                    scrollBarReport = ScrollBarTest.Run(runId);
+                }
+
                 if (!string.IsNullOrEmpty(reportPath))
                 {
                     StringBuilder report = new StringBuilder();
@@ -97,6 +104,7 @@ namespace IisDark.TestHost
                     report.AppendLine("complexControlsTest=" + runComplexControlsTest);
                     report.AppendLine("colorResetTest=" + runColorResetTest);
                     report.AppendLine("messageBoxTest=" + runMessageBoxTest);
+                    report.AppendLine("scrollBarTest=" + runScrollbarTest);
                     if (windowReport != null)
                     {
                         report.Append(windowReport.ToReportText());
@@ -128,6 +136,10 @@ namespace IisDark.TestHost
                     if (messageBoxReport != null)
                     {
                         report.Append(messageBoxReport.ToReportText());
+                    }
+                    if (scrollBarReport != null)
+                    {
+                        report.Append(scrollBarReport.ToReportText());
                     }
 
                     string temporaryPath = reportPath + ".tmp";

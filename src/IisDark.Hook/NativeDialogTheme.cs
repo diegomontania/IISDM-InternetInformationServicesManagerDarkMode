@@ -403,12 +403,18 @@ namespace IisDark.Hook
                 GetClassName(child, className, className.Capacity);
                 string value = className.ToString();
                 if (string.Equals(value, "Button", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(value, "ComboBox", StringComparison.OrdinalIgnoreCase))
+                    || string.Equals(value, "ComboBox", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(value, "ScrollBar", StringComparison.OrdinalIgnoreCase))
                 {
                     AllowDarkModeForWindow(child, true);
                     // O tema Explorer escuro dos Buttons/ComboBox depende do
                     // SetPreferredAppMode(ForceDark) chamado no boot.
-                    SetWindowTheme(child, "DarkMode_Explorer", null);
+                    SetWindowTheme(
+                        child,
+                        "DarkMode_Explorer",
+                        string.Equals(value, "ScrollBar", StringComparison.OrdinalIgnoreCase)
+                            ? "ScrollBar"
+                            : null);
                     InvalidateRect(child, IntPtr.Zero, true);
                 }
                 if (string.Equals(value, "Button", StringComparison.OrdinalIgnoreCase))
