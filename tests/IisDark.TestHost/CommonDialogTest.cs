@@ -26,8 +26,13 @@ namespace IisDark.TestHost
 
         private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
+        private delegate bool EnumChildWindowsProc(IntPtr hwnd, IntPtr lParam);
+
         [DllImport("user32.dll")]
         private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumChildWindows(IntPtr parent, EnumChildWindowsProc callback, IntPtr lParam);
 
         [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
@@ -53,9 +58,10 @@ namespace IisDark.TestHost
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentProcessId();
 
-        internal static CommonDialogTestReport Run()
+        internal static CommonDialogTestReport Run(string kind)
         {
             CommonDialogTestReport result = new CommonDialogTestReport();
+            result.Kind = kind ?? "color";
             result.Ready = HookRuntime.WaitUntilReady(5000);
             uint processId = GetCurrentProcessId();
 
@@ -80,6 +86,7 @@ namespace IisDark.TestHost
                     }
 
                     result.Found = true;
+                    result.Children = DescribeChildren(dialog);
                     Thread.Sleep(1000);
                     dialog = FindDialog(
                         processId,
@@ -190,11 +197,33 @@ namespace IisDark.TestHost
 
             try
             {
-                using (ColorDialog dialog = new ColorDialog())
+                if (string.Equals(result.Kind, "font", StringComparison.OrdinalIgnoreCase))
                 {
-                    dialog.FullOpen = true;
-                    DialogResult dialogResult = dialog.ShowDialog();
-                    result.DialogResult = dialogResult.ToString();
+                    using (FontDialog dialog = new FontDialog())
+                    {
+                        dialog.ShowEffects = true;
+                        DialogResult dialogResult = dialog.ShowDialog();
+                        result.DialogResult = dialogResult.ToString();
+                    }
+                }
+                else if (string.Equals(result.Kind, "file", StringComparison.OrdinalIgnoreCase))
+                {
+                    using (OpenFileDialog dialog = new OpenFileDialog())
+                    {
+                        dialog.Title = "IisDark Open File";
+                        dialog.CheckFileExists = false;
+                        DialogResult dialogResult = dialog.ShowDialog();
+                        result.DialogResult = dialogResult.ToString();
+                    }
+                }
+                else
+                {
+                    using (ColorDialog dialog = new ColorDialog())
+                    {
+                        dialog.FullOpen = true;
+                        DialogResult dialogResult = dialog.ShowDialog();
+                        result.DialogResult = dialogResult.ToString();
+                    }
                 }
             }
             catch (Exception exception)
@@ -243,11 +272,35 @@ namespace IisDark.TestHost
             classNameValue = foundClass;
             return found;
         }
+
+        private static string DescribeChildren(IntPtr dialog)
+        {
+            StringBuilder result = new StringBuilder();
+            EnumChildWindows(
+                dialog,
+                delegate(IntPtr hwnd, IntPtr lParam)
+                {
+                    StringBuilder className = new StringBuilder(64);
+                    GetClassName(hwnd, className, className.Capacity);
+                    StringBuilder text = new StringBuilder(128);
+                    GetWindowText(hwnd, text, text.Capacity);
+                    result.Append(className);
+                    if (text.Length > 0)
+                    {
+                        result.Append('[').Append(text).Append(']');
+                    }
+                    result.Append(';');
+                    return true;
+                },
+                IntPtr.Zero);
+            return result.ToString();
+        }
     }
 
     internal sealed class CommonDialogTestReport
     {
         internal bool Ready;
+        internal string Kind;
         internal bool Found;
         internal bool Captured;
         internal bool ScreenshotSaved;
@@ -255,6 +308,7 @@ namespace IisDark.TestHost
         internal int Height;
         internal string DialogTitle;
         internal string DialogClass;
+        internal string Children;
         internal string DialogResult;
         internal string BrightFraction;
         internal string MeanLuma;
@@ -264,6 +318,7 @@ namespace IisDark.TestHost
         internal string ToReportText()
         {
             StringBuilder builder = new StringBuilder();
+            builder.AppendLine("commonDialogTestKind=" + (Kind ?? string.Empty));
             builder.AppendLine("commonDialogTestReady=" + Ready);
             builder.AppendLine("commonDialogTestFound=" + Found);
             builder.AppendLine("commonDialogTestCaptured=" + Captured);
@@ -272,6 +327,7 @@ namespace IisDark.TestHost
             builder.AppendLine("commonDialogTestHeight=" + Height);
             builder.AppendLine("commonDialogTestTitle=" + (DialogTitle ?? string.Empty));
             builder.AppendLine("commonDialogTestClass=" + (DialogClass ?? string.Empty));
+            builder.AppendLine("commonDialogTestChildren=" + (Children ?? string.Empty));
             builder.AppendLine("commonDialogTestResult=" + (DialogResult ?? string.Empty));
             builder.AppendLine("commonDialogTestBrightFraction=" + (BrightFraction ?? string.Empty));
             builder.AppendLine("commonDialogTestMeanLuma=" + (MeanLuma ?? string.Empty));

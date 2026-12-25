@@ -68,7 +68,9 @@ namespace IisDark.Tests
                 Test("Controles complexos ficam escuros e classificados", ComplexControlsIntegrationTests.ComplexControls_ThemeAndStateCoverage),
                 Test("Tabela de cores do IIS e reaplicada apos Reset", ColorResetIntegrationTests.ThemeColorTable_ReappliesAfterServiceReset),
                 Test("MessageBox nativa fica escura e mantem o OK", MessageBoxIntegrationTests.MessageBox_IsDarkAndClickable),
-                Test("ColorDialog nativo fica escuro e fecha", CommonDialogIntegrationTests.ColorDialog_IsDarkAndCloses)
+                Test("ColorDialog nativo fica escuro e fecha", CommonDialogIntegrationTests.ColorDialog_IsDarkAndCloses),
+                Test("FontDialog nativo recebe tema parcial e fecha", CommonDialogIntegrationTests.FontDialog_IsPartiallyDarkAndCloses),
+                Test("OpenFileDialog moderno fica escuro e fecha", CommonDialogIntegrationTests.FileDialog_IsDarkAndCloses)
             };
 
             return TestRunner.Run(tests);

@@ -26,6 +26,8 @@ namespace IisDark.TestHost
                 bool runMessageBoxTest = Array.IndexOf(args, "--messagebox-test") >= 0;
                 bool runScrollbarTest = Array.IndexOf(args, "--scrollbar-test") >= 0;
                 bool runCommonDialogTest = Array.IndexOf(args, "--common-dialog-test") >= 0;
+                bool runFontDialogTest = Array.IndexOf(args, "--font-dialog-test") >= 0;
+                bool runFileDialogTest = Array.IndexOf(args, "--file-dialog-test") >= 0;
                 string reportPath = Environment.GetEnvironmentVariable("IISDARK_TESTHOST_REPORT");
                 string runId = Environment.GetEnvironmentVariable("IISDARK_RUN_ID") ?? string.Empty;
 
@@ -90,9 +92,10 @@ namespace IisDark.TestHost
                 }
 
                 CommonDialogTestReport commonDialogReport = null;
-                if (runCommonDialogTest)
+                if (runCommonDialogTest || runFontDialogTest || runFileDialogTest)
                 {
-                    commonDialogReport = CommonDialogTest.Run();
+                    commonDialogReport = CommonDialogTest.Run(
+                        runFileDialogTest ? "file" : (runFontDialogTest ? "font" : "color"));
                 }
 
                 if (!string.IsNullOrEmpty(reportPath))
@@ -113,6 +116,8 @@ namespace IisDark.TestHost
                     report.AppendLine("messageBoxTest=" + runMessageBoxTest);
                     report.AppendLine("scrollBarTest=" + runScrollbarTest);
                     report.AppendLine("commonDialogTest=" + runCommonDialogTest);
+                    report.AppendLine("fontDialogTest=" + runFontDialogTest);
+                    report.AppendLine("fileDialogTest=" + runFileDialogTest);
                     if (windowReport != null)
                     {
                         report.Append(windowReport.ToReportText());

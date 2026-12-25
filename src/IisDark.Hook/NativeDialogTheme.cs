@@ -404,6 +404,7 @@ namespace IisDark.Hook
                 string value = className.ToString();
                 if (string.Equals(value, "Button", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(value, "ComboBox", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(value, "ComboLBox", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(value, "ScrollBar", StringComparison.OrdinalIgnoreCase))
                 {
                     AllowDarkModeForWindow(child, true);
@@ -411,7 +412,10 @@ namespace IisDark.Hook
                     // SetPreferredAppMode(ForceDark) chamado no boot.
                     SetWindowTheme(
                         child,
-                        "DarkMode_Explorer",
+                        string.Equals(value, "ComboBox", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(value, "ComboLBox", StringComparison.OrdinalIgnoreCase)
+                            ? "DarkMode_CFD"
+                            : "DarkMode_Explorer",
                         string.Equals(value, "ScrollBar", StringComparison.OrdinalIgnoreCase)
                             ? "ScrollBar"
                             : null);
