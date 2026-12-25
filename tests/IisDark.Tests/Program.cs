@@ -66,7 +66,8 @@ namespace IisDark.Tests
                 Test("Ciclo de vida late encaminha WM_NCDESTROY para subclasse externa", LifecycleIntegrationTests.Lifecycle_LateSubclassChainForwardsNcDestroyToThirdPartySubclass),
                 Test("Motor classifica e tematiza controles adicionados depois", ThemeEngineIntegrationTests.ThemeEngine_ClassifiesControlsAndThemesThoseAddedLater),
                 Test("Controles complexos ficam escuros e classificados", ComplexControlsIntegrationTests.ComplexControls_ThemeAndStateCoverage),
-                Test("Tabela de cores do IIS e reaplicada apos Reset", ColorResetIntegrationTests.ThemeColorTable_ReappliesAfterServiceReset)
+                Test("Tabela de cores do IIS e reaplicada apos Reset", ColorResetIntegrationTests.ThemeColorTable_ReappliesAfterServiceReset),
+                Test("MessageBox nativa fica escura e mantem o OK", MessageBoxIntegrationTests.MessageBox_IsDarkAndClickable)
             };
 
             return TestRunner.Run(tests);

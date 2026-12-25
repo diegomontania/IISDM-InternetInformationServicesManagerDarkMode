@@ -142,6 +142,7 @@ namespace IisDark.Hook
 
                 _processId = NativeMethods.GetCurrentProcessId();
                 _runId = Environment.GetEnvironmentVariable(HookContract.RunIdEnvironmentVariable) ?? "none";
+                NativeDialogTheme.InitializeProcess();
                 _queue = new ConcurrentQueue<RawWindowEvent>();
                 _queueCount = 0;
                 Interlocked.Exchange(ref _enqueuedCount, 0);
@@ -1025,6 +1026,15 @@ namespace IisDark.Hook
                                                 raw.ThreadId,
                                                 raw.ClassName,
                                                 raw.Title);
+                                        }
+                                        catch
+                                        {
+                                            Interlocked.Increment(ref _callbackErrors);
+                                        }
+
+                                        try
+                                        {
+                                            NativeDialogTheme.TryAttach(raw.Hwnd, raw.ClassName);
                                         }
                                         catch
                                         {
