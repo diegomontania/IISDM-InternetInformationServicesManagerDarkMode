@@ -22,6 +22,7 @@ namespace IisDark.TestHost
                 bool runLifecycleTest = Array.IndexOf(args, "--lifecycle-test") >= 0;
                 bool runThemeEngineTest = Array.IndexOf(args, "--theme-engine-test") >= 0;
                 bool runComplexControlsTest = Array.IndexOf(args, "--complex-controls-test") >= 0;
+                bool runColorResetTest = Array.IndexOf(args, "--color-reset-test") >= 0;
                 string reportPath = Environment.GetEnvironmentVariable("IISDARK_TESTHOST_REPORT");
                 string runId = Environment.GetEnvironmentVariable("IISDARK_RUN_ID") ?? string.Empty;
 
@@ -67,6 +68,12 @@ namespace IisDark.TestHost
                     complexControlsReport = ComplexControlsTest.Run(runId);
                 }
 
+                ColorResetTestReport colorResetReport = null;
+                if (runColorResetTest)
+                {
+                    colorResetReport = ColorResetTest.Run();
+                }
+
                 if (!string.IsNullOrEmpty(reportPath))
                 {
                     StringBuilder report = new StringBuilder();
@@ -81,6 +88,7 @@ namespace IisDark.TestHost
                     report.AppendLine("lifecycleTest=" + runLifecycleTest);
                     report.AppendLine("themeEngineTest=" + runThemeEngineTest);
                     report.AppendLine("complexControlsTest=" + runComplexControlsTest);
+                    report.AppendLine("colorResetTest=" + runColorResetTest);
                     if (windowReport != null)
                     {
                         report.Append(windowReport.ToReportText());
@@ -104,6 +112,10 @@ namespace IisDark.TestHost
                     if (complexControlsReport != null)
                     {
                         report.Append(complexControlsReport.ToReportText());
+                    }
+                    if (colorResetReport != null)
+                    {
+                        report.Append(colorResetReport.ToReportText());
                     }
 
                     string temporaryPath = reportPath + ".tmp";

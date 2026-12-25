@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using System.Windows.Forms;
 
 namespace IisDark.Hook
@@ -14,19 +16,20 @@ namespace IisDark.Hook
         private const string ManagementUiServiceTypeName =
             "Microsoft.Web.Management.Host.UserInterface.ManagementUIService";
         private static readonly object Gate = new object();
-        private static bool _patched;
         private static Type _darkTableType;
+        private static object _service;
+        private static bool _systemEventsAttached;
 
         internal static void TryPatchFrom(Control root)
         {
-            if (_patched || root == null)
+            if (root == null)
             {
                 return;
             }
 
             lock (Gate)
             {
-                if (_patched)
+                if (_service != null && PatchService(_service))
                 {
                     return;
                 }
@@ -50,12 +53,61 @@ namespace IisDark.Hook
                         {
                             if (PatchService(value))
                             {
-                                _patched = true;
+                                _service = value;
+                                EnsureSystemEvents();
+                                return;
                             }
-                            return;
                         }
                     }
                 }
+            }
+        }
+
+        private static void EnsureSystemEvents()
+        {
+            if (_systemEventsAttached)
+            {
+                return;
+            }
+
+            _systemEventsAttached = true;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+            SystemEvents.InstalledFontsChanged += OnInstalledFontsChanged;
+        }
+
+        private static void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            RepatchCachedService();
+        }
+
+        private static void OnInstalledFontsChanged(object sender, EventArgs e)
+        {
+            RepatchCachedService();
+        }
+
+        private static void OnUserPreferenceChanged(
+            object sender,
+            UserPreferenceChangedEventArgs e)
+        {
+            RepatchCachedService();
+        }
+
+        private static void RepatchCachedService()
+        {
+            try
+            {
+                lock (Gate)
+                {
+                    if (_service != null)
+                    {
+                        PatchService(_service);
+                    }
+                }
+            }
+            catch
+            {
+                // Um evento de sistema nunca pode propagar exceção do tema.
             }
         }
 
@@ -315,6 +367,11 @@ namespace IisDark.Hook
 
     internal sealed class IisDarkToolStripRenderer : ToolStripProfessionalRenderer
     {
+        private static readonly Image BackArrowEnabled = CreateNavigationArrow(true, true);
+        private static readonly Bitmap BackArrowDisabled = CreateNavigationArrow(true, false);
+        private static readonly Bitmap ForwardArrowEnabled = CreateNavigationArrow(false, true);
+        private static readonly Bitmap ForwardArrowDisabled = CreateNavigationArrow(false, false);
+
         internal IisDarkToolStripRenderer()
             : base(new IisDarkToolStripColorTable())
         {
@@ -358,6 +415,62 @@ namespace IisDark.Hook
                 // A seta padrão do renderer continua disposta como fallback.
             }
         }
+
+        internal static bool IsNavigationButton(ToolStripItem item)
+        {
+            return item != null
+                && (item.Name == "_backButton" || item.Name == "_forwardButton");
+        }
+
+        internal static Image NavigationImage(ToolStripItem item)
+        {
+            bool back = item != null && item.Name == "_backButton";
+            if (item != null && item.Enabled)
+            {
+                return back ? BackArrowEnabled : ForwardArrowEnabled;
+            }
+
+            return back ? (Image)BackArrowDisabled : ForwardArrowDisabled;
+        }
+
+        protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+        {
+            try
+            {
+                if (IsNavigationButton(e.Item))
+                {
+                    e.Graphics.DrawImage(NavigationImage(e.Item), e.ImageRectangle);
+                    return;
+                }
+            }
+            catch
+            {
+                // A imagem padrão do item continua como fallback.
+            }
+
+            base.OnRenderItemImage(e);
+        }
+
+        private static Bitmap CreateNavigationArrow(bool back, bool enabled)
+        {
+            Bitmap bitmap = new Bitmap(16, 16);
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            using (Pen pen = new Pen(
+                enabled ? ThemePalette.Text : ThemePalette.TextDisabled,
+                1.7f))
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                Point[] points = back
+                    ? new[] { new Point(10, 3), new Point(4, 8), new Point(10, 13) }
+                    : new[] { new Point(6, 3), new Point(12, 8), new Point(6, 13) };
+                graphics.DrawLines(pen, points);
+            }
+
+            return bitmap;
+        }
     }
 
     internal static class IisDarkToolStripTheme
@@ -399,6 +512,14 @@ namespace IisDark.Hook
                 try
                 {
                     item.ForeColor = foreground;
+                    if (IisDarkToolStripRenderer.IsNavigationButton(item))
+                    {
+                        if (item.Image == null)
+                        {
+                            item.Image = IisDarkToolStripRenderer.NavigationImage(item);
+                        }
+                        item.ImageScaling = ToolStripItemImageScaling.None;
+                    }
                 }
                 catch
                 {

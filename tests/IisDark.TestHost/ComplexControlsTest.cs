@@ -199,6 +199,27 @@ namespace IisDark.TestHost
                     AutoSize = true,
                     Location = new Point(790, 325)
                 };
+                ToolStrip navigationStrip = new ToolStrip
+                {
+                    Location = new Point(790, 360),
+                    Size = new Size(210, 30),
+                    GripStyle = ToolStripGripStyle.Hidden,
+                    RenderMode = ToolStripRenderMode.Professional
+                };
+                ToolStripButton backButton = new ToolStripButton
+                {
+                    Name = "_backButton",
+                    AutoSize = false,
+                    Size = new Size(28, 26)
+                };
+                ToolStripButton forwardButton = new ToolStripButton
+                {
+                    Name = "_forwardButton",
+                    AutoSize = false,
+                    Size = new Size(28, 26)
+                };
+                navigationStrip.Items.Add(backButton);
+                navigationStrip.Items.Add(forwardButton);
 
                 host.Controls.Add(list);
                 host.Controls.Add(tree);
@@ -209,6 +230,7 @@ namespace IisDark.TestHost
                 host.Controls.Add(imageButton);
                 host.Controls.Add(link);
                 host.Controls.Add(tipLabel);
+                host.Controls.Add(navigationStrip);
                 main.Controls.Add(host);
                 main.Controls.Add(menu);
                 main.Controls.Add(status);
@@ -299,6 +321,9 @@ namespace IisDark.TestHost
                 result.ImagePresent = imageButton.Image != null;
                 result.ListImages = list.SmallImageList == null ? 0 : list.SmallImageList.Images.Count;
                 result.LinkColor = Hex(link.LinkColor);
+                result.NavRenderer = RendererName(navigationStrip.Renderer);
+                result.NavBackImage = backButton.Image != null;
+                result.NavForwardImage = forwardButton.Image != null;
 
                 CaptureScreenshot(main, result);
 
@@ -473,6 +498,9 @@ namespace IisDark.TestHost
         internal bool ImagePresent;
         internal int ListImages;
         internal string LinkColor;
+        internal string NavRenderer;
+        internal bool NavBackImage;
+        internal bool NavForwardImage;
 
         internal string ToReportText()
         {
@@ -537,6 +565,9 @@ namespace IisDark.TestHost
             builder.AppendLine("complexTestImagePresent=" + ImagePresent);
             builder.AppendLine("complexTestListImages=" + ListImages);
             builder.AppendLine("complexTestLinkColor=" + LinkColor);
+            builder.AppendLine("complexTestNavRenderer=" + NavRenderer);
+            builder.AppendLine("complexTestNavBackImage=" + NavBackImage);
+            builder.AppendLine("complexTestNavForwardImage=" + NavForwardImage);
             return builder.ToString();
         }
     }

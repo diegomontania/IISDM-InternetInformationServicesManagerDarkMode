@@ -65,7 +65,8 @@ namespace IisDark.Tests
                 Test("Ciclo de vida visual coexiste com hooks e subclasses de terceiros", LifecycleIntegrationTests.Lifecycle_VisualSubclassCoexistsWithThirdPartyHooksAndSubclasses),
                 Test("Ciclo de vida late encaminha WM_NCDESTROY para subclasse externa", LifecycleIntegrationTests.Lifecycle_LateSubclassChainForwardsNcDestroyToThirdPartySubclass),
                 Test("Motor classifica e tematiza controles adicionados depois", ThemeEngineIntegrationTests.ThemeEngine_ClassifiesControlsAndThemesThoseAddedLater),
-                Test("Controles complexos ficam escuros e classificados", ComplexControlsIntegrationTests.ComplexControls_ThemeAndStateCoverage)
+                Test("Controles complexos ficam escuros e classificados", ComplexControlsIntegrationTests.ComplexControls_ThemeAndStateCoverage),
+                Test("Tabela de cores do IIS e reaplicada apos Reset", ColorResetIntegrationTests.ThemeColorTable_ReappliesAfterServiceReset)
             };
 
             return TestRunner.Run(tests);
