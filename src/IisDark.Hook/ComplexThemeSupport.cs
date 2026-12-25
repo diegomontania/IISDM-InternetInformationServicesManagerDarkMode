@@ -343,7 +343,7 @@ namespace IisDark.Hook
                 RadioButton radioButton = button as RadioButton;
                 bool canClearTextArea = checkBox == null && radioButton == null;
                 Rectangle nativeBounds;
-                bool usedNativeBounds = TryGetNativeButtonTextBounds(button, out nativeBounds);
+                bool usedNativeBounds = TryGetNativeButtonTextBounds(button, e, out nativeBounds);
                 if (usedNativeBounds)
                 {
                     textBounds = nativeBounds;
@@ -352,7 +352,7 @@ namespace IisDark.Hook
                 ContentAlignment checkAlign = checkBox != null
                     ? checkBox.CheckAlign
                     : (radioButton != null ? radioButton.CheckAlign : ContentAlignment.MiddleLeft);
-                if (checkBox != null || radioButton != null)
+                if (!usedNativeBounds && (checkBox != null || radioButton != null))
                 {
                     ContentAlignment left = ContentAlignment.TopLeft
                         | ContentAlignment.MiddleLeft
@@ -414,6 +414,7 @@ namespace IisDark.Hook
 
         private static bool TryGetNativeButtonTextBounds(
             ButtonBase button,
+            PaintEventArgs paintEvent,
             out Rectangle textBounds)
         {
             textBounds = Rectangle.Empty;
@@ -433,18 +434,41 @@ namespace IisDark.Hook
                     return false;
                 }
 
-                MethodInfo layoutMethod = adapter.GetType().GetMethod(
+                MethodInfo adapterLayoutMethod = adapter.GetType().GetMethod(
                     "Layout",
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                     null,
-                    Type.EmptyTypes,
+                    new Type[] { typeof(PaintEventArgs) },
                     null);
-                if (layoutMethod == null)
+                if (adapterLayoutMethod == null)
                 {
                     return false;
                 }
 
-                object layout = layoutMethod.Invoke(adapter, null);
+                object layoutOptions = adapterLayoutMethod.Invoke(
+                    adapter,
+                    new object[] { paintEvent });
+                if (layoutOptions == null)
+                {
+                    return false;
+                }
+
+                object layout = null;
+                for (Type type = layoutOptions.GetType();
+                    type != null && layout == null;
+                    type = type.BaseType)
+                {
+                    MethodInfo layoutMethod = type.GetMethod(
+                        "Layout",
+                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                        null,
+                        Type.EmptyTypes,
+                        null);
+                    if (layoutMethod != null)
+                    {
+                        layout = layoutMethod.Invoke(layoutOptions, null);
+                    }
+                }
                 if (layout == null)
                 {
                     return false;

@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -366,6 +367,7 @@ namespace IisDark.TestHost
                     result.DisabledTextBoxBrightest = BrightestInControl(bitmap, main, disabledTextBox);
                     result.DisabledButtonDarkPixels = DarkPixelsInControl(bitmap, main, disabledButton, 0, 0);
                     result.DisabledCheckDarkPixels = DarkPixelsInControl(bitmap, main, disabledCheck, 20, 0);
+                    result.DisabledCheckNativeLayout = NativeButtonLayoutReport(disabledCheck);
                 });
 
                 main.Close();
@@ -521,6 +523,43 @@ namespace IisDark.TestHost
             return count;
         }
 
+        private static string NativeButtonLayoutReport(ButtonBase button)
+        {
+            try
+            {
+                Type support = typeof(HookRuntime).Assembly.GetType(
+                    "IisDark.Hook.ComplexThemeSupport",
+                    false);
+                MethodInfo method = support == null
+                    ? null
+                    : support.GetMethod(
+                        "TryGetNativeButtonTextBounds",
+                        BindingFlags.Static | BindingFlags.NonPublic);
+                if (method == null)
+                {
+                    return "method-missing";
+                }
+
+                using (Graphics graphics = button.CreateGraphics())
+                {
+                    PaintEventArgs paintEvent = new PaintEventArgs(graphics, button.ClientRectangle);
+                    object[] arguments = new object[] { button, paintEvent, null };
+                    bool success = (bool)method.Invoke(null, arguments);
+                    if (!success)
+                    {
+                        return "False";
+                    }
+
+                    Rectangle bounds = (Rectangle)arguments[2];
+                    return "True:" + bounds.X + "," + bounds.Y + "," + bounds.Width + "," + bounds.Height;
+                }
+            }
+            catch (Exception exception)
+            {
+                return "Error:" + exception.GetType().Name;
+            }
+        }
+
 
         private static void PumpFor(int milliseconds)
         {
@@ -608,6 +647,7 @@ namespace IisDark.TestHost
         internal string DisabledTextBoxBrightest;
         internal int DisabledButtonDarkPixels;
         internal int DisabledCheckDarkPixels;
+        internal string DisabledCheckNativeLayout;
 
         internal string ToReportText()
         {
@@ -680,6 +720,7 @@ namespace IisDark.TestHost
             builder.AppendLine("complexTestDisabledTextBoxBrightest=" + DisabledTextBoxBrightest);
             builder.AppendLine("complexTestDisabledButtonDarkPixels=" + DisabledButtonDarkPixels);
             builder.AppendLine("complexTestDisabledCheckDarkPixels=" + DisabledCheckDarkPixels);
+            builder.AppendLine("complexTestDisabledCheckNativeLayout=" + DisabledCheckNativeLayout);
             return builder.ToString();
         }
     }

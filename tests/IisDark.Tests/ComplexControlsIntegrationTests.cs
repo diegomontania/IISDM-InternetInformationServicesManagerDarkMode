@@ -87,6 +87,9 @@ namespace IisDark.Tests
                 Assert.AreEqual("FF8C8C92", report["complexTestDisabledTextBoxBrightest"]);
                 Assert.AreEqual("0", report["complexTestDisabledButtonDarkPixels"]);
                 Assert.AreEqual("0", report["complexTestDisabledCheckDarkPixels"]);
+                Assert.IsTrue(
+                    report["complexTestDisabledCheckNativeLayout"].StartsWith("True:"),
+                    "O textBounds nativo do ButtonBase não foi encontrado.");
 
                 double brightFraction = double.Parse(
                     report["complexTestScreenshotBrightFraction"],
