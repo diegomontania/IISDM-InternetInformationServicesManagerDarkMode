@@ -221,6 +221,36 @@ namespace IisDark.TestHost
                 navigationStrip.Items.Add(backButton);
                 navigationStrip.Items.Add(forwardButton);
 
+                Label disabledLabel = new Label
+                {
+                    Text = "Validation key",
+                    AutoSize = true,
+                    Location = new Point(470, 460),
+                    Enabled = false
+                };
+                Button disabledButton = new Button
+                {
+                    Text = "Edit...",
+                    Location = new Point(470, 495),
+                    Size = new Size(110, 30),
+                    Enabled = false
+                };
+                CheckBox disabledCheck = new CheckBox
+                {
+                    Text = "Write to the log only.",
+                    AutoSize = true,
+                    Location = new Point(600, 460),
+                    Enabled = false
+                };
+                TextBox disabledTextBox = new TextBox
+                {
+                    Text = "30",
+                    Location = new Point(600, 495),
+                    Size = new Size(110, 27),
+                    BorderStyle = BorderStyle.None,
+                    Enabled = false
+                };
+
                 host.Controls.Add(list);
                 host.Controls.Add(tree);
                 host.Controls.Add(grid);
@@ -231,6 +261,10 @@ namespace IisDark.TestHost
                 host.Controls.Add(link);
                 host.Controls.Add(tipLabel);
                 host.Controls.Add(navigationStrip);
+                host.Controls.Add(disabledLabel);
+                host.Controls.Add(disabledButton);
+                host.Controls.Add(disabledCheck);
+                host.Controls.Add(disabledTextBox);
                 main.Controls.Add(host);
                 main.Controls.Add(menu);
                 main.Controls.Add(status);
@@ -325,7 +359,12 @@ namespace IisDark.TestHost
                 result.NavBackImage = backButton.Image != null;
                 result.NavForwardImage = forwardButton.Image != null;
 
-                CaptureScreenshot(main, result);
+                CaptureScreenshot(main, result, delegate(Bitmap bitmap)
+                {
+                    result.DisabledLabelBrightest = BrightestInControl(bitmap, main, disabledLabel);
+                    result.DisabledButtonBrightest = BrightestInControl(bitmap, main, disabledButton);
+                    result.DisabledTextBoxBrightest = BrightestInControl(bitmap, main, disabledTextBox);
+                });
 
                 main.Close();
                 PumpFor(300);
@@ -368,7 +407,10 @@ namespace IisDark.TestHost
             return renderer == null ? string.Empty : renderer.GetType().Name;
         }
 
-        private static void CaptureScreenshot(Form form, ComplexControlsTestReport result)
+        private static void CaptureScreenshot(
+            Form form,
+            ComplexControlsTestReport result,
+            Action<Bitmap> afterDraw)
         {
             using (Bitmap bitmap = new Bitmap(form.Width, form.Height))
             {
@@ -398,6 +440,10 @@ namespace IisDark.TestHost
                 result.ScreenshotMeanLuma = samples == 0
                     ? "0"
                     : (sum / samples).ToString("0.00", CultureInfo.InvariantCulture);
+                if (afterDraw != null)
+                {
+                    afterDraw(bitmap);
+                }
                 string screenshotPath = Environment.GetEnvironmentVariable("IISDARK_TESTHOST_SCREENSHOT");
                 if (!string.IsNullOrEmpty(screenshotPath))
                 {
@@ -419,6 +465,33 @@ namespace IisDark.TestHost
         {
             return color.ToArgb().ToString("X8");
         }
+
+        private static string BrightestInControl(Bitmap bitmap, Form form, Control control, int inset = 0)
+        {
+            Point screen = control.PointToScreen(Point.Empty);
+            int left = Math.Max(0, screen.X - form.Left + inset);
+            int top = Math.Max(0, screen.Y - form.Top + inset);
+            int right = Math.Min(bitmap.Width, screen.X - form.Left + control.Width - inset);
+            int bottom = Math.Min(bitmap.Height, screen.Y - form.Top + control.Height - inset);
+            int best = -1;
+            Color bestColor = Color.Black;
+            for (int y = top; y < bottom; y++)
+            {
+                for (int x = left; x < right; x++)
+                {
+                    Color color = bitmap.GetPixel(x, y);
+                    int brightness = color.R + color.G + color.B;
+                    if (brightness > best)
+                    {
+                        best = brightness;
+                        bestColor = color;
+                    }
+                }
+            }
+
+            return Hex(bestColor);
+        }
+
 
         private static void PumpFor(int milliseconds)
         {
@@ -501,6 +574,9 @@ namespace IisDark.TestHost
         internal string NavRenderer;
         internal bool NavBackImage;
         internal bool NavForwardImage;
+        internal string DisabledLabelBrightest;
+        internal string DisabledButtonBrightest;
+        internal string DisabledTextBoxBrightest;
 
         internal string ToReportText()
         {
@@ -568,7 +644,11 @@ namespace IisDark.TestHost
             builder.AppendLine("complexTestNavRenderer=" + NavRenderer);
             builder.AppendLine("complexTestNavBackImage=" + NavBackImage);
             builder.AppendLine("complexTestNavForwardImage=" + NavForwardImage);
+            builder.AppendLine("complexTestDisabledLabelBrightest=" + DisabledLabelBrightest);
+            builder.AppendLine("complexTestDisabledButtonBrightest=" + DisabledButtonBrightest);
+            builder.AppendLine("complexTestDisabledTextBoxBrightest=" + DisabledTextBoxBrightest);
             return builder.ToString();
         }
     }
+
 }

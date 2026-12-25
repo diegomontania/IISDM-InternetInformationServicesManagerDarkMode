@@ -4,12 +4,43 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace IisDark.Hook
 {
     internal static class ComplexThemeSupport
     {
+        private static readonly MethodInfo TextFormatFlagsMethod =
+            typeof(ControlPaint).GetMethod(
+                "CreateTextFormatFlags",
+                BindingFlags.Static | BindingFlags.NonPublic);
+        private const uint LvmGetGroupRect = 0x1062;
+        private const int LvggrHeader = 1;
+        private static readonly FieldInfo ListViewGroupIdField =
+            typeof(ListViewGroup).GetField(
+                "id",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ListViewRect
+        {
+            internal int left;
+            internal int top;
+            internal int right;
+            internal int bottom;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(
+            IntPtr windowHandle,
+            uint message,
+            IntPtr wParam,
+            ref ListViewRect rectangle);
+
+        [ThreadStatic]
+        private static bool _drawingGroupHeaders;
+
         internal static bool Apply(Control control, Color foreground)
         {
             bool changed = false;
@@ -49,6 +80,358 @@ namespace IisDark.Hook
         internal static void DiscoverComponents(Control root)
         {
             IisDarkToolTipTheme.Discover(root);
+        }
+
+        internal static void AttachPaintHandlers(Control control)
+        {
+            try
+            {
+                if (control.GetType() == typeof(Label))
+                {
+                    control.Paint += OnDisabledLabelPaint;
+                }
+                else if (control is ButtonBase)
+                {
+                    control.Paint += OnDisabledButtonPaint;
+                }
+            }
+            catch
+            {
+                // O desenho padrão continua valendo se o evento não puder ser ligado.
+            }
+        }
+
+        internal static void AfterNativePaint(IntPtr hwnd, IntPtr hdc)
+        {
+            if (_drawingGroupHeaders)
+            {
+                return;
+            }
+
+            _drawingGroupHeaders = true;
+            try
+            {
+                Control control = Control.FromHandle(hwnd);
+                if (control == null
+                    || control.IsDisposed
+                    || control.Disposing
+                    || !control.IsHandleCreated)
+                {
+                    return;
+                }
+
+                TextBox textBox = control as TextBox;
+                ListView listView = control as ListView;
+                if (textBox == null
+                    && (listView == null
+                        || !listView.ShowGroups
+                        || listView.Groups.Count == 0
+                        || ListViewGroupIdField == null))
+                {
+                    return;
+                }
+
+                using (Graphics graphics = hdc != IntPtr.Zero
+                    ? Graphics.FromHdc(hdc)
+                    : Graphics.FromHwnd(hwnd))
+                {
+                    if (textBox != null)
+                    {
+                        DrawDisabledTextBox(textBox, graphics);
+                    }
+                    else
+                    {
+                        DrawGroupHeaders(listView, graphics);
+                    }
+                }
+            }
+            catch
+            {
+                // O desenho nativo do ListView permanece válido se o overlay falhar.
+            }
+            finally
+            {
+                _drawingGroupHeaders = false;
+            }
+        }
+
+        private static void DrawGroupHeaders(ListView listView, Graphics graphics)
+        {
+            Rectangle client = listView.ClientRectangle;
+            Color background = listView.BackColor;
+            using (Font headerFont = new Font(
+                listView.Font,
+                listView.Font.Style | FontStyle.Bold))
+            {
+                foreach (ListViewGroup group in listView.Groups)
+                {
+                    if (group.Items.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    object idValue = ListViewGroupIdField.GetValue(group);
+                    if (!(idValue is int))
+                    {
+                        continue;
+                    }
+
+                    ListViewRect rectangle = new ListViewRect();
+                    rectangle.top = LvggrHeader;
+                    IntPtr result = SendMessage(
+                        listView.Handle,
+                        LvmGetGroupRect,
+                        new IntPtr((int)idValue),
+                        ref rectangle);
+                    if (result == IntPtr.Zero)
+                    {
+                        continue;
+                    }
+
+                    Rectangle header = Rectangle.FromLTRB(
+                        rectangle.left,
+                        rectangle.top,
+                        rectangle.right,
+                        rectangle.bottom);
+                    if (header.Width <= 0
+                        || header.Height <= 0
+                        || !client.IntersectsWith(header))
+                    {
+                        continue;
+                    }
+
+                    string text = group.Header;
+                    if (string.IsNullOrEmpty(text))
+                    {
+                        continue;
+                    }
+
+                    int textWidth = TextRenderer.MeasureText(
+                        graphics,
+                        text,
+                        headerFont,
+                        Size.Empty,
+                        TextFormatFlags.SingleLine
+                            | TextFormatFlags.NoPrefix
+                            | TextFormatFlags.NoPadding).Width;
+                    int availableWidth = header.Width - 4 - 28;
+                    if (availableWidth <= 0)
+                    {
+                        continue;
+                    }
+
+                    Rectangle textBounds = new Rectangle(
+                        header.Left + 4,
+                        header.Top + 1,
+                        Math.Min(textWidth + 10, availableWidth),
+                        Math.Max(0, header.Height - 2));
+                    TextRenderer.DrawText(
+                        graphics,
+                        text,
+                        headerFont,
+                        textBounds,
+                        ThemePalette.Accent,
+                        background,
+                        TextFormatFlags.SingleLine
+                            | TextFormatFlags.NoPrefix
+                            | TextFormatFlags.VerticalCenter
+                            | TextFormatFlags.Left
+                            | TextFormatFlags.EndEllipsis);
+                }
+            }
+        }
+
+        private static void DrawDisabledTextBox(TextBox textBox, Graphics graphics)
+        {
+            if (textBox.Enabled
+                || string.IsNullOrEmpty(textBox.Text)
+                || textBox.Multiline
+                || textBox.ScrollBars != ScrollBars.None
+                || textBox.UseSystemPasswordChar
+                || textBox.PasswordChar != '\0')
+            {
+                return;
+            }
+
+            Rectangle bounds = textBox.ClientRectangle;
+            using (SolidBrush background = new SolidBrush(textBox.BackColor))
+            {
+                graphics.FillRectangle(background, bounds);
+            }
+
+            bounds.X += 2;
+            bounds.Width = Math.Max(0, bounds.Width - 4);
+            TextFormatFlags flags = TextFormatFlags.SingleLine
+                | TextFormatFlags.NoPrefix
+                | TextFormatFlags.VerticalCenter
+                | TextFormatFlags.EndEllipsis;
+            if (textBox.TextAlign == HorizontalAlignment.Center)
+            {
+                flags |= TextFormatFlags.HorizontalCenter;
+            }
+            else if (textBox.TextAlign == HorizontalAlignment.Right)
+            {
+                flags |= TextFormatFlags.Right;
+            }
+            else
+            {
+                flags |= TextFormatFlags.Left;
+            }
+            if (textBox.RightToLeft == RightToLeft.Yes)
+            {
+                flags |= TextFormatFlags.RightToLeft;
+            }
+            TextRenderer.DrawText(
+                graphics,
+                textBox.Text,
+                textBox.Font,
+                bounds,
+                ThemePalette.TextDisabled,
+                textBox.BackColor,
+                flags);
+        }
+
+        private static void OnDisabledLabelPaint(object sender, PaintEventArgs e)
+        {
+            Label label = sender as Label;
+            if (label == null || label.Enabled || label.Image != null || label.Text.Length == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                using (SolidBrush background = new SolidBrush(label.BackColor))
+                {
+                    e.Graphics.FillRectangle(background, label.ClientRectangle);
+                }
+
+                Rectangle textBounds = Inset(label.ClientRectangle, label.Padding);
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    label.Text,
+                    label.Font,
+                    textBounds,
+                    ThemePalette.TextDisabled,
+                    GetTextFormatFlags(
+                        label,
+                        label.TextAlign,
+                        label.AutoEllipsis,
+                        label.UseMnemonic));
+            }
+            catch
+            {
+                // Mantém o último desenho válido; pintura não pode propagar exceção.
+            }
+        }
+
+        private static void OnDisabledButtonPaint(object sender, PaintEventArgs e)
+        {
+            ButtonBase button = sender as ButtonBase;
+            if (button == null
+                || button.Enabled
+                || button.Image != null
+                || string.IsNullOrEmpty(button.Text))
+            {
+                return;
+            }
+
+            try
+            {
+                Rectangle textBounds = Inset(button.ClientRectangle, button.Padding);
+                CheckBox checkBox = button as CheckBox;
+                RadioButton radioButton = button as RadioButton;
+                ContentAlignment checkAlign = checkBox != null
+                    ? checkBox.CheckAlign
+                    : (radioButton != null ? radioButton.CheckAlign : ContentAlignment.MiddleLeft);
+                if (checkBox != null || radioButton != null)
+                {
+                    ContentAlignment left = ContentAlignment.TopLeft
+                        | ContentAlignment.MiddleLeft
+                        | ContentAlignment.BottomLeft;
+                    ContentAlignment right = ContentAlignment.TopRight
+                        | ContentAlignment.MiddleRight
+                        | ContentAlignment.BottomRight;
+                    int glyphWidth = Math.Min(20, Math.Max(12, button.Height));
+                    if ((checkAlign & left) != 0)
+                    {
+                        textBounds.X += glyphWidth;
+                        textBounds.Width = Math.Max(0, textBounds.Width - glyphWidth);
+                    }
+                    else if ((checkAlign & right) != 0)
+                    {
+                        textBounds.Width = Math.Max(0, textBounds.Width - glyphWidth);
+                    }
+                }
+
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    button.Text,
+                    button.Font,
+                    textBounds,
+                    ThemePalette.TextDisabled,
+                    GetTextFormatFlags(
+                        button,
+                        button.TextAlign,
+                        button.AutoEllipsis,
+                        button.UseMnemonic));
+            }
+            catch
+            {
+                // Mantém o último desenho válido; pintura não pode propagar exceção.
+            }
+        }
+
+        private static Rectangle Inset(Rectangle bounds, Padding padding)
+        {
+            return new Rectangle(
+                bounds.Left + padding.Left,
+                bounds.Top + padding.Top,
+                Math.Max(0, bounds.Width - padding.Horizontal),
+                Math.Max(0, bounds.Height - padding.Vertical));
+        }
+
+        private static TextFormatFlags GetTextFormatFlags(
+            Control control,
+            ContentAlignment textAlign,
+            bool autoEllipsis,
+            bool useMnemonic)
+        {
+            if (TextFormatFlagsMethod != null)
+            {
+                try
+                {
+                    return (TextFormatFlags)TextFormatFlagsMethod.Invoke(
+                        null,
+                        new object[] { control, textAlign, autoEllipsis, useMnemonic });
+                }
+                catch
+                {
+                }
+            }
+
+            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak;
+            if ((textAlign & (ContentAlignment.MiddleCenter
+                | ContentAlignment.TopCenter
+                | ContentAlignment.BottomCenter)) != 0)
+            {
+                flags |= TextFormatFlags.HorizontalCenter;
+            }
+            else if ((textAlign & (ContentAlignment.MiddleRight
+                | ContentAlignment.TopRight
+                | ContentAlignment.BottomRight)) != 0)
+            {
+                flags |= TextFormatFlags.Right;
+            }
+            if (autoEllipsis)
+            {
+                flags |= TextFormatFlags.EndEllipsis;
+            }
+            if (!useMnemonic)
+            {
+                flags |= TextFormatFlags.NoPrefix;
+            }
+            return flags;
         }
 
         private static bool ApplyDataGridView(DataGridView grid, Color foreground)

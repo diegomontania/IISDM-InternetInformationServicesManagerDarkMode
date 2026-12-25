@@ -289,6 +289,7 @@ namespace IisDark.Hook
             control.EnabledChanged += OnEnabledChanged;
             control.Enter += OnFocusChanged;
             control.Leave += OnFocusChanged;
+            ComplexThemeSupport.AttachPaintHandlers(control);
             RichTextBox richTextBox = control as RichTextBox;
             if (richTextBox != null)
             {

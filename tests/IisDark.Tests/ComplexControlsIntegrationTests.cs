@@ -82,6 +82,9 @@ namespace IisDark.Tests
                 Assert.AreEqual("IisDarkToolStripRenderer", report["complexTestNavRenderer"]);
                 Assert.AreEqual("True", report["complexTestNavBackImage"]);
                 Assert.AreEqual("True", report["complexTestNavForwardImage"]);
+                Assert.AreEqual("FF8C8C92", report["complexTestDisabledLabelBrightest"]);
+                Assert.AreEqual("FF8C8C92", report["complexTestDisabledButtonBrightest"]);
+                Assert.AreEqual("FF8C8C92", report["complexTestDisabledTextBoxBrightest"]);
 
                 double brightFraction = double.Parse(
                     report["complexTestScreenshotBrightFraction"],

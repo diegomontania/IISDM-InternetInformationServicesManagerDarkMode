@@ -18,6 +18,8 @@ namespace IisDark.Hook
         internal const uint WmGetText = 0x000D;
         internal const uint WmCreate = 0x0001;
         internal const uint WmPaint = 0x000F;
+        internal const uint WmPrint = 0x0317;
+        internal const uint WmPrintClient = 0x0318;
         internal const uint WmEraseBkgnd = 0x0014;
         internal const uint WmShowWindow = 0x0018;
         internal const uint WmNcCreate = 0x0081;

@@ -1156,7 +1156,14 @@ namespace IisDark.Hook
 
             try
             {
-                return NativeWindowApi.DefSubclassProc(hwnd, message, wParam, lParam);
+                IntPtr result = NativeWindowApi.DefSubclassProc(hwnd, message, wParam, lParam);
+                if (message == NativeWindowApi.WmPaint
+                    || message == NativeWindowApi.WmPrint
+                    || message == NativeWindowApi.WmPrintClient)
+                {
+                    ComplexThemeSupport.AfterNativePaint(hwnd, wParam);
+                }
+                return result;
             }
             catch
             {
