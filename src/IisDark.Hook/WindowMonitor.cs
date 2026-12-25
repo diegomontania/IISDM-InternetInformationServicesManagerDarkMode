@@ -910,6 +910,12 @@ namespace IisDark.Hook
 
         private static void LogMonitorStopped()
         {
+            int cbtHooksRemaining;
+            lock (HooksLock)
+            {
+                cbtHooksRemaining = ThreadHooks.Count;
+            }
+
             LogEvent(
                 "window-monitor-stopped",
                 Fields(
@@ -921,7 +927,9 @@ namespace IisDark.Hook
                     "callbackErrors", Interlocked.Read(ref _callbackErrors).ToString(CultureInfo.InvariantCulture),
                     "reentrantCallbacks", Interlocked.Read(ref _reentrantCallbacks).ToString(CultureInfo.InvariantCulture),
                     "callbacksInFlight", Volatile.Read(ref _callbacksInFlight).ToString(CultureInfo.InvariantCulture),
-                    "remainingQueue", Volatile.Read(ref _queueCount).ToString(CultureInfo.InvariantCulture)));
+                    "remainingQueue", Volatile.Read(ref _queueCount).ToString(CultureInfo.InvariantCulture),
+                    "cbtHooksRemaining", cbtHooksRemaining.ToString(CultureInfo.InvariantCulture),
+                    "winEventHookRemaining", (_winEventHook != IntPtr.Zero).ToString()));
         }
 
         private static void Enqueue(RawWindowEvent raw)

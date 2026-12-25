@@ -61,7 +61,9 @@ namespace IisDark.Tests
                 Test("Subclasse em HCBT perde a cadeia no WinForms", ControlBridgeIntegrationTests.ControlBridge_CreationInstallLosesChainAfterWinFormsWndProc),
                 Test("Sonda registra a primeira mensagem que resolve FromHandle", ControlBridgeIntegrationTests.ControlBridge_FromHandleTimingReportsFirstMessage),
                 Test("Prova visual cobre janela, diálogo e filhos sem clarão", VisualProofIntegrationTests.VisualProof_CombinedThemesWindowDialogAndChildren),
-                Test("Pontos de mensagem isolados têm limites de cobertura", VisualProofIntegrationTests.VisualProof_MessagePointsShowTimingLimits)
+                Test("Pontos de mensagem isolados têm limites de cobertura", VisualProofIntegrationTests.VisualProof_MessagePointsShowTimingLimits),
+                Test("Ciclo de vida visual coexiste com hooks e subclasses de terceiros", LifecycleIntegrationTests.Lifecycle_VisualSubclassCoexistsWithThirdPartyHooksAndSubclasses),
+                Test("Ciclo de vida late encaminha WM_NCDESTROY para subclasse externa", LifecycleIntegrationTests.Lifecycle_LateSubclassChainForwardsNcDestroyToThirdPartySubclass)
             };
 
             return TestRunner.Run(tests);
