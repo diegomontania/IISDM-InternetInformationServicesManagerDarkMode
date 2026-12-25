@@ -123,6 +123,7 @@ namespace IisDark.Hook
             _visualControlsThemed = 0;
             _visualFirstPaintBeforeTheme = 0;
             _shuttingDown = 0;
+            ThemeEngine.Reset();
             _reports = new ConcurrentQueue<ControlBridgeReport>();
             ProbesByHwnd.Clear();
             ProbesById.Clear();
@@ -288,6 +289,7 @@ namespace IisDark.Hook
                 if (parent != IntPtr.Zero)
                 {
                     visual.IsChild = parent != NativeWindowApi.GetDesktopWindow();
+                    visual.ParentHwnd = parent;
                 }
             }
 
@@ -412,6 +414,8 @@ namespace IisDark.Hook
             {
                 return;
             }
+
+            ThemeEngine.Deactivate();
 
             List<KeyValuePair<uint, IntPtr>> registrations =
                 new List<KeyValuePair<uint, IntPtr>>();
@@ -836,6 +840,13 @@ namespace IisDark.Hook
                         state.Resolved = true;
                         state.ControlType = type.FullName ?? type.Name;
                         state.UserPaint = WinFormsAccess.ReadUserPaint(control);
+                        System.Windows.Forms.Control winFormsControl =
+                            control as System.Windows.Forms.Control;
+                        if (winFormsControl != null)
+                        {
+                            ThemeEngine.EnsureClassified(winFormsControl);
+                            CaptureThemeSnapshot(state, winFormsControl);
+                        }
                     }
                 }
                 catch
@@ -1025,11 +1036,12 @@ namespace IisDark.Hook
                 Interlocked.Increment(ref _visualThemesApplied);
                 int applied;
                 int failures;
-                VisualTheme.ApplyRecursive(control, state.Hwnd, out applied, out failures);
+                ThemeEngine.ApplyTree(control, out applied, out failures);
                 state.ThemeControlsApplied += applied;
                 state.ThemeTreeSize = applied;
                 state.ThemeFailures += failures;
                 Interlocked.Add(ref _visualControlsThemed, applied);
+                CaptureThemeSnapshot(state, control);
             }
             catch
             {
@@ -1041,6 +1053,27 @@ namespace IisDark.Hook
             {
                 _insideVisualTheme = false;
             }
+        }
+
+        private static void CaptureThemeSnapshot(VisualState state, object controlObject)
+        {
+            System.Windows.Forms.Control control = controlObject as System.Windows.Forms.Control;
+            if (control == null)
+            {
+                return;
+            }
+
+            ThemeControlSnapshot snapshot;
+            if (!ThemeEngine.TryGetSnapshot(control, out snapshot))
+            {
+                return;
+            }
+
+            state.ThemeStrategy = snapshot.Strategy.ToString();
+            state.ThemeState = snapshot.State.ToString();
+            state.ThemeStateReason = snapshot.StateReason ?? string.Empty;
+            state.ThemePropertyChanges = snapshot.PropertyChanges;
+            state.ThemeEventsAttached = snapshot.EventsAttached;
         }
 
         private static IntPtr VisualSubclassCallback(
@@ -1171,6 +1204,7 @@ namespace IisDark.Hook
                 "class", state.ClassName,
                 "title", state.Title,
                 "isChild", state.IsChild.ToString(),
+                "parentHwnd", Hex(state.ParentHwnd),
                 "controlType", state.ControlType ?? string.Empty,
                 "userPaint", state.UserPaint ?? "unknown",
                 "subclassAttempted", state.SubclassAttempted.ToString(),
@@ -1184,6 +1218,11 @@ namespace IisDark.Hook
                 "themeControlsApplied", state.ThemeControlsApplied.ToString(CultureInfo.InvariantCulture),
                 "themeTreeSize", state.ThemeTreeSize.ToString(CultureInfo.InvariantCulture),
                 "themeFailures", state.ThemeFailures.ToString(CultureInfo.InvariantCulture),
+                "themeStrategy", state.ThemeStrategy ?? "Unprocessed",
+                "themeState", state.ThemeState ?? "Unprocessed",
+                "themeStateReason", state.ThemeStateReason ?? string.Empty,
+                "themePropertyChanges", state.ThemePropertyChanges.ToString(CultureInfo.InvariantCulture),
+                "themeEventsAttached", state.ThemeEventsAttached.ToString(),
                 "sawNcCreate", state.SawNcCreate.ToString(),
                 "sawCreate", state.SawCreate.ToString(),
                 "sawShowWindow", state.SawShowWindow.ToString(),
@@ -1827,6 +1866,7 @@ namespace IisDark.Hook
             internal string ClassName;
             internal string Title;
             internal bool IsChild;
+            internal IntPtr ParentHwnd;
             internal long VisualId;
             internal int PendingSkipMessage;
             internal string MessageSequence;
@@ -1845,6 +1885,11 @@ namespace IisDark.Hook
             internal int ThemeControlsApplied;
             internal int ThemeTreeSize;
             internal int ThemeFailures;
+            internal string ThemeStrategy = "Unprocessed";
+            internal string ThemeState = "Unprocessed";
+            internal string ThemeStateReason = string.Empty;
+            internal int ThemePropertyChanges;
+            internal bool ThemeEventsAttached;
             internal bool ReappliedShowWindow;
             internal bool ReappliedEraseBkgnd;
             internal bool SawNcCreate;
@@ -1958,144 +2003,5 @@ namespace IisDark.Hook
             }
         }
 
-        private static class VisualTheme
-        {
-            internal static void ApplyRecursive(
-                object root,
-                IntPtr hwnd,
-                out int applied,
-                out int failures)
-            {
-                applied = 0;
-                failures = 0;
-                System.Windows.Forms.Control rootControl = root as System.Windows.Forms.Control;
-                if (rootControl == null)
-                {
-                    return;
-                }
-
-                System.Drawing.Color background = System.Drawing.Color.FromArgb(30, 30, 30);
-                System.Drawing.Color surface = System.Drawing.Color.FromArgb(45, 45, 48);
-                System.Drawing.Color foreground = System.Drawing.Color.FromArgb(238, 238, 238);
-                Queue<System.Windows.Forms.Control> queue =
-                    new Queue<System.Windows.Forms.Control>();
-                HashSet<System.Windows.Forms.Control> seen =
-                    new HashSet<System.Windows.Forms.Control>();
-                queue.Enqueue(rootControl);
-
-                while (queue.Count > 0 && applied < 2048)
-                {
-                    System.Windows.Forms.Control control = queue.Dequeue();
-                    if (!seen.Add(control))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        ApplyOne(control, background, surface, foreground);
-                        applied++;
-                    }
-                    catch
-                    {
-                        failures++;
-                    }
-
-                    try
-                    {
-                        foreach (System.Windows.Forms.Control child in control.Controls)
-                        {
-                            queue.Enqueue(child);
-                        }
-                    }
-                    catch
-                    {
-                        failures++;
-                    }
-                }
-
-                try
-                {
-                    IisDarkToolStripTheme.ApplyGlobal();
-                    IisVisualColors.TryPatchFrom(rootControl);
-                }
-                catch
-                {
-                    failures++;
-                }
-            }
-
-            private static void ApplyOne(
-                System.Windows.Forms.Control control,
-                System.Drawing.Color background,
-                System.Drawing.Color surface,
-                System.Drawing.Color foreground)
-            {
-                if (control is System.Windows.Forms.Form && ((System.Windows.Forms.Form)control).TopLevel)
-                {
-                    TrySetDarkTitleBar(control.Handle);
-                }
-
-                if (control is System.Windows.Forms.ComboBox
-                    && ((System.Windows.Forms.ComboBox)control).FlatStyle
-                        != System.Windows.Forms.FlatStyle.Flat)
-                {
-                    // ComboBox DropDownList só respeita BackColor com estilo flat.
-                    ((System.Windows.Forms.ComboBox)control).FlatStyle =
-                        System.Windows.Forms.FlatStyle.Flat;
-                }
-
-                bool useSurface = control is System.Windows.Forms.ButtonBase
-                    || control is System.Windows.Forms.TextBoxBase
-                    || control is System.Windows.Forms.ListBox
-                    || control is System.Windows.Forms.ListView
-                    || control is System.Windows.Forms.TreeView
-                    || control is System.Windows.Forms.ComboBox
-                    || control is System.Windows.Forms.PropertyGrid
-                    || control is System.Windows.Forms.DataGridView
-                    || control is System.Windows.Forms.ToolStrip;
-                System.Drawing.Color target = useSurface ? surface : background;
-                if (control.BackColor != target)
-                {
-                    control.BackColor = target;
-                }
-
-                if (control.ForeColor != foreground)
-                {
-                    control.ForeColor = foreground;
-                }
-
-                if (control is System.Windows.Forms.ToolStrip)
-                {
-                    IisDarkToolStripTheme.Apply(
-                        (System.Windows.Forms.ToolStrip)control,
-                        foreground);
-                }
-
-                if (control is System.Windows.Forms.ListView)
-                {
-                    IisNativeListViewTheme.ApplyHeader(
-                        (System.Windows.Forms.ListView)control);
-                }
-            }
-
-            private static void TrySetDarkTitleBar(IntPtr hwnd)
-            {
-                try
-                {
-                    int enabled = 1;
-                    if (NativeWindowApi.DwmSetWindowAttribute(hwnd, 20, ref enabled, 4) == 0)
-                    {
-                        return;
-                    }
-
-                    NativeWindowApi.DwmSetWindowAttribute(hwnd, 19, ref enabled, 4);
-                }
-                catch
-                {
-                    // A barra de título é opcional nesta prova.
-                }
-            }
-        }
     }
 }

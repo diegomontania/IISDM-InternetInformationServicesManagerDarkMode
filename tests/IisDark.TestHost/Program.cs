@@ -20,6 +20,7 @@ namespace IisDark.TestHost
                 bool runEarlyThreadTest = Array.IndexOf(args, "--early-thread-test") >= 0;
                 bool runVisualTest = Array.IndexOf(args, "--visual-test") >= 0;
                 bool runLifecycleTest = Array.IndexOf(args, "--lifecycle-test") >= 0;
+                bool runThemeEngineTest = Array.IndexOf(args, "--theme-engine-test") >= 0;
                 string reportPath = Environment.GetEnvironmentVariable("IISDARK_TESTHOST_REPORT");
                 string runId = Environment.GetEnvironmentVariable("IISDARK_RUN_ID") ?? string.Empty;
 
@@ -53,6 +54,12 @@ namespace IisDark.TestHost
                     lifecycleReport = LifecycleTest.Run(runId);
                 }
 
+                ThemeEngineTestReport themeEngineReport = null;
+                if (runThemeEngineTest)
+                {
+                    themeEngineReport = ThemeEngineTest.Run(runId);
+                }
+
                 if (!string.IsNullOrEmpty(reportPath))
                 {
                     StringBuilder report = new StringBuilder();
@@ -65,6 +72,7 @@ namespace IisDark.TestHost
                     report.AppendLine("earlyThreadTest=" + runEarlyThreadTest);
                     report.AppendLine("visualTest=" + runVisualTest);
                     report.AppendLine("lifecycleTest=" + runLifecycleTest);
+                    report.AppendLine("themeEngineTest=" + runThemeEngineTest);
                     if (windowReport != null)
                     {
                         report.Append(windowReport.ToReportText());
@@ -80,6 +88,10 @@ namespace IisDark.TestHost
                     if (lifecycleReport != null)
                     {
                         report.Append(lifecycleReport.ToReportText());
+                    }
+                    if (themeEngineReport != null)
+                    {
+                        report.Append(themeEngineReport.ToReportText());
                     }
 
                     string temporaryPath = reportPath + ".tmp";

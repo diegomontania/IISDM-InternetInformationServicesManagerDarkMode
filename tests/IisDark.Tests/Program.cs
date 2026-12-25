@@ -63,7 +63,8 @@ namespace IisDark.Tests
                 Test("Prova visual cobre janela, diálogo e filhos sem clarão", VisualProofIntegrationTests.VisualProof_CombinedThemesWindowDialogAndChildren),
                 Test("Pontos de mensagem isolados têm limites de cobertura", VisualProofIntegrationTests.VisualProof_MessagePointsShowTimingLimits),
                 Test("Ciclo de vida visual coexiste com hooks e subclasses de terceiros", LifecycleIntegrationTests.Lifecycle_VisualSubclassCoexistsWithThirdPartyHooksAndSubclasses),
-                Test("Ciclo de vida late encaminha WM_NCDESTROY para subclasse externa", LifecycleIntegrationTests.Lifecycle_LateSubclassChainForwardsNcDestroyToThirdPartySubclass)
+                Test("Ciclo de vida late encaminha WM_NCDESTROY para subclasse externa", LifecycleIntegrationTests.Lifecycle_LateSubclassChainForwardsNcDestroyToThirdPartySubclass),
+                Test("Motor classifica e tematiza controles adicionados depois", ThemeEngineIntegrationTests.ThemeEngine_ClassifiesControlsAndThemesThoseAddedLater)
             };
 
             return TestRunner.Run(tests);

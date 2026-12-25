@@ -348,7 +348,7 @@ namespace IisDark.Hook
 
             try
             {
-                strip.BackColor = Color.FromArgb(40, 40, 44);
+                strip.BackColor = ThemePalette.ToolStripBackground;
                 strip.ForeColor = foreground;
             }
             catch
