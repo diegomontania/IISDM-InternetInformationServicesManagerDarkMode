@@ -21,6 +21,9 @@ keys/*.snk
 # Local working notes
 .scratch/
 
+# Local evidence
+docs/evidence/
+
 # OS files
 Thumbs.db
 Desktop.ini
