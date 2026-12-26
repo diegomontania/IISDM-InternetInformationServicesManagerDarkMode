@@ -22,6 +22,7 @@ namespace IisDark.TestHost
                 bool runLifecycleTest = Array.IndexOf(args, "--lifecycle-test") >= 0;
                 bool runThemeEngineTest = Array.IndexOf(args, "--theme-engine-test") >= 0;
                 bool runComplexControlsTest = Array.IndexOf(args, "--complex-controls-test") >= 0;
+                bool runStabilityStressTest = Array.IndexOf(args, "--stability-stress-test") >= 0;
                 bool runColorResetTest = Array.IndexOf(args, "--color-reset-test") >= 0;
                 bool runMessageBoxTest = Array.IndexOf(args, "--messagebox-test") >= 0;
                 bool runScrollbarTest = Array.IndexOf(args, "--scrollbar-test") >= 0;
@@ -73,6 +74,12 @@ namespace IisDark.TestHost
                     complexControlsReport = ComplexControlsTest.Run(runId);
                 }
 
+                StabilityStressTestReport stabilityStressReport = null;
+                if (runStabilityStressTest)
+                {
+                    stabilityStressReport = StabilityStressTest.Run(runId);
+                }
+
                 ColorResetTestReport colorResetReport = null;
                 if (runColorResetTest)
                 {
@@ -112,6 +119,7 @@ namespace IisDark.TestHost
                     report.AppendLine("lifecycleTest=" + runLifecycleTest);
                     report.AppendLine("themeEngineTest=" + runThemeEngineTest);
                     report.AppendLine("complexControlsTest=" + runComplexControlsTest);
+                    report.AppendLine("stabilityStressTest=" + runStabilityStressTest);
                     report.AppendLine("colorResetTest=" + runColorResetTest);
                     report.AppendLine("messageBoxTest=" + runMessageBoxTest);
                     report.AppendLine("scrollBarTest=" + runScrollbarTest);
@@ -141,6 +149,10 @@ namespace IisDark.TestHost
                     if (complexControlsReport != null)
                     {
                         report.Append(complexControlsReport.ToReportText());
+                    }
+                    if (stabilityStressReport != null)
+                    {
+                        report.Append(stabilityStressReport.ToReportText());
                     }
                     if (colorResetReport != null)
                     {
