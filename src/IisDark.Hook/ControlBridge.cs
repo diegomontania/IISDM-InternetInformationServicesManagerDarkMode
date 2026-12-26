@@ -204,7 +204,7 @@ namespace IisDark.Hook
 
             if (NativeMethods.GetCurrentThreadId() != threadId)
             {
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("callwndproc-thread-mismatch");
                 return;
             }
 
@@ -694,7 +694,7 @@ namespace IisDark.Hook
                                 catch
                                 {
                                     state.CallbackErrors++;
-                                    Interlocked.Increment(ref _callbackErrors);
+                                    RecordCallbackError("callwndproc-read-type");
                                 }
                             }
 
@@ -705,7 +705,7 @@ namespace IisDark.Hook
                         }
                         catch
                         {
-                            Interlocked.Increment(ref _callbackErrors);
+                            RecordCallbackError("callwndproc-outer");
                         }
                         finally
                         {
@@ -725,7 +725,7 @@ namespace IisDark.Hook
             }
             catch
             {
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("callwndproc-next-hook");
                 return IntPtr.Zero;
             }
         }
@@ -852,7 +852,7 @@ namespace IisDark.Hook
                 catch
                 {
                     state.CallbackErrors++;
-                    Interlocked.Increment(ref _callbackErrors);
+                    RecordCallbackError("visualapply-capture-snapshot");
                 }
             }
 
@@ -889,7 +889,7 @@ namespace IisDark.Hook
             {
                 state.SubclassInstallSuccess = false;
                 state.CallbackErrors++;
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("visualapply-subclass-install");
             }
 
             state.SubclassInstalled = state.SubclassInstallSuccess;
@@ -1014,7 +1014,7 @@ namespace IisDark.Hook
             catch
             {
                 state.CallbackErrors++;
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("visualapply-from-handle");
                 return;
             }
 
@@ -1047,7 +1047,7 @@ namespace IisDark.Hook
             {
                 state.ThemeFailures++;
                 state.CallbackErrors++;
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("visualapply-theme-engine");
             }
             finally
             {
@@ -1112,7 +1112,7 @@ namespace IisDark.Hook
                                     catch
                                     {
                                         state.CallbackErrors++;
-                                        Interlocked.Increment(ref _callbackErrors);
+                                        RecordCallbackError("visualsubclass-remove-ncdestroy");
                                     }
                                     state.RemovedInNcDestroy = removed;
                                     state.Completed = true;
@@ -1137,7 +1137,7 @@ namespace IisDark.Hook
                     }
                     catch
                     {
-                        Interlocked.Increment(ref _callbackErrors);
+                        RecordCallbackError("visualsubclass-outer");
                     }
                     finally
                     {
@@ -1165,9 +1165,9 @@ namespace IisDark.Hook
                 }
                 return result;
             }
-            catch
+            catch (Exception exception)
             {
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("visualsubclass-defproc", exception);
                 return IntPtr.Zero;
             }
         }
@@ -1362,7 +1362,7 @@ namespace IisDark.Hook
                         }
                         catch
                         {
-                            Interlocked.Increment(ref _callbackErrors);
+                            RecordCallbackError("getmessagecallback-outer");
                         }
                         finally
                         {
@@ -1382,7 +1382,7 @@ namespace IisDark.Hook
             }
             catch
             {
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("getmessage-next-hook");
                 return IntPtr.Zero;
             }
         }
@@ -1402,7 +1402,7 @@ namespace IisDark.Hook
                 }
                 catch
                 {
-                    Interlocked.Increment(ref _callbackErrors);
+                    RecordCallbackError("pending-classification");
                 }
                 finally
                 {
@@ -1416,7 +1416,7 @@ namespace IisDark.Hook
         {
             if (NativeMethods.GetCurrentThreadId() != task.ThreadId)
             {
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("classification-thread-mismatch");
                 return;
             }
 
@@ -1444,7 +1444,7 @@ namespace IisDark.Hook
                 }
                 catch
                 {
-                    Interlocked.Increment(ref _callbackErrors);
+                    RecordCallbackError("classification-from-handle");
                 }
 
                 if (control != null)
@@ -1517,7 +1517,7 @@ namespace IisDark.Hook
 
             if (NativeMethods.GetCurrentThreadId() != threadId)
             {
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("probe-thread-mismatch");
                 return false;
             }
 
@@ -1562,7 +1562,7 @@ namespace IisDark.Hook
             catch
             {
                 state.InstallSuccess = false;
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("probe-install-subclass");
             }
             state.InstallError = installError;
 
@@ -1630,7 +1630,7 @@ namespace IisDark.Hook
             }
             catch
             {
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("probe-from-handle");
                 state.CallbackErrors++;
             }
 
@@ -1693,7 +1693,7 @@ namespace IisDark.Hook
                                     catch
                                     {
                                         state.CallbackErrors++;
-                                        Interlocked.Increment(ref _callbackErrors);
+                                        RecordCallbackError("probe-remove-ncdestroy");
                                     }
 
                                     state.RemovedInNcDestroy = removed;
@@ -1710,7 +1710,7 @@ namespace IisDark.Hook
                     }
                     catch
                     {
-                        Interlocked.Increment(ref _callbackErrors);
+                        RecordCallbackError("probe-subclass-outer");
                     }
                     finally
                     {
@@ -1729,7 +1729,7 @@ namespace IisDark.Hook
             }
             catch
             {
-                Interlocked.Increment(ref _callbackErrors);
+                RecordCallbackError("probe-defsubclassproc");
                 return IntPtr.Zero;
             }
         }
@@ -1788,6 +1788,54 @@ namespace IisDark.Hook
                 "retainedForNcDestroy", retained.ToString(),
                 "windowStillExists", stillExists.ToString(),
                 "callbackErrors", state.CallbackErrors.ToString(CultureInfo.InvariantCulture));
+        }
+
+        private static void RecordCallbackError(string step)
+        {
+            RecordCallbackError(step, null);
+        }
+
+        private static void RecordCallbackError(string step, Exception exception)
+        {
+            Interlocked.Increment(ref _callbackErrors);
+            try
+            {
+                if (exception == null)
+                {
+                    EnqueueReport(
+                        "control-bridge-error",
+                        "step",
+                        step,
+                        "threadId",
+                        NativeMethods.GetCurrentThreadId().ToString(CultureInfo.InvariantCulture));
+                    return;
+                }
+
+                string stack = (exception.StackTrace ?? string.Empty)
+                    .Replace('\r', ' ')
+                    .Replace('\n', ' ');
+                if (stack.Length > 800)
+                {
+                    stack = stack.Substring(0, 800);
+                }
+
+                EnqueueReport(
+                    "control-bridge-error",
+                    "step",
+                    step,
+                    "threadId",
+                    NativeMethods.GetCurrentThreadId().ToString(CultureInfo.InvariantCulture),
+                    "exceptionType",
+                    exception.GetType().Name,
+                    "exceptionMessage",
+                    exception.Message ?? string.Empty,
+                    "exceptionStack",
+                    stack);
+            }
+            catch
+            {
+                // O diagnóstico nunca pode substituir a exceção original do callback.
+            }
         }
 
         private static void EnqueueReport(string eventName, params string[] pairs)
