@@ -24,6 +24,7 @@
         <File Id="LauncherConfig" Source="$(var.SourceDir)\IisDark.Launcher.exe.config" />
         <File Id="LicenseFile" Source="$(var.RepoRoot)\LICENSE" />
         <File Id="ReadmeFile" Source="$(var.RepoRoot)\README.md" />
+        <File Id="ReadmePtBrFile" Source="$(var.RepoRoot)\README.pt-BR.md" />
       </Component>
     </ComponentGroup>
 

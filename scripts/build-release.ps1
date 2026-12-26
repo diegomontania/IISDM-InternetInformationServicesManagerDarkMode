@@ -80,6 +80,7 @@ $packageFiles = @(
     @{ Source = (Join-Path $root 'install.ps1'); Name = 'install.ps1' },
     @{ Source = (Join-Path $root 'uninstall.ps1'); Name = 'uninstall.ps1' },
     @{ Source = (Join-Path $root 'README.md'); Name = 'README.md' },
+    @{ Source = (Join-Path $root 'README.pt-BR.md'); Name = 'README.pt-BR.md' },
     @{ Source = (Join-Path $root 'LICENSE'); Name = 'LICENSE' },
     @{ Source = (Join-Path $root "docs\release-$version.md"); Name = 'RELEASE-NOTES.md' }
 )
