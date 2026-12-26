@@ -62,13 +62,10 @@ try {
     $env:TEMP = $wixTemp
     $env:TMP = $wixTemp
     try {
-        $extensionList = & $wix extension list 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            throw "Falha ao consultar extensões do WiX: $extensionList"
-        }
-        if (($extensionList -join "`n") -notmatch 'WixToolset\.UI\.wixext') {
+        $uiExtensionPath = Join-Path $root '.wix\extensions\WixToolset.UI.wixext\5.0.2\wixext5\WixToolset.UI.wixext.dll'
+        if (-not (Test-Path -LiteralPath $uiExtensionPath)) {
             $extensionAdd = & $wix extension add WixToolset.UI.wixext/5.0.2 2>&1
-            if ($LASTEXITCODE -ne 0) {
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $uiExtensionPath)) {
                 throw "Falha ao instalar WixToolset.UI.wixext/5.0.2: $extensionAdd"
             }
         }
