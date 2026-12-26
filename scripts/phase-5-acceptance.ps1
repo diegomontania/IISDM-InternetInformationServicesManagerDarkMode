@@ -65,7 +65,7 @@ try {
     Require-EmptyState
     Note 'preState=clean'
 
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installScript -MsiPath $msiPath *> (Join-Path $EvidenceDirectory 'install-output.txt')
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installScript -MsiPath $msiPath -Shortcuts Both *> (Join-Path $EvidenceDirectory 'install-output.txt')
     $installExit = $LASTEXITCODE
     Note ("installExit=" + $installExit)
     if ($installExit -ne 0) { throw 'install.ps1 falhou.' }

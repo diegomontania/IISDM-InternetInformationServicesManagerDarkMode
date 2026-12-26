@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$MsiPath,
-    [switch]$SkipHashCheck
+    [switch]$SkipHashCheck,
+    [ValidateSet('Both', 'Desktop', 'StartMenu', 'None')]
+    [string]$Shortcuts = 'Both'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,7 +61,7 @@ try {
         Stop-Install 'Feche o IIS Manager antes de instalar ou atualizar o IisDark.'
     }
 
-    $version = '0.1.0'
+    $version = '0.1.3'
     $propsPath = Join-Path $PSScriptRoot 'Directory.Build.props'
     if (Test-Path -LiteralPath $propsPath) {
         [xml]$props = Get-Content -LiteralPath $propsPath -Raw -Encoding UTF8
@@ -77,7 +79,7 @@ try {
         $MsiPath = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     }
     if ([string]::IsNullOrWhiteSpace($MsiPath) -or -not (Test-Path -LiteralPath $MsiPath)) {
-        Stop-Install "MSI não encontrado. Baixe o pacote da release 0.1.0 ou passe -MsiPath."
+        Stop-Install "MSI não encontrado. Baixe o pacote da release 0.1.3 ou passe -MsiPath."
     }
     $MsiPath = [System.IO.Path]::GetFullPath($MsiPath)
 
@@ -100,7 +102,13 @@ try {
     New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
     $logPath = Join-Path $logDirectory ("install-{0}-{1}.log" -f $version, (Get-Date).ToString('yyyyMMdd-HHmmss'))
 
-    $argumentLine = '/i "{0}" /qn /norestart /l*v "{1}"' -f $MsiPath, $logPath
+    $features = switch ($Shortcuts) {
+        'Both' { 'MainFeature,DesktopShortcutFeature,StartMenuShortcutFeature' }
+        'Desktop' { 'MainFeature,DesktopShortcutFeature' }
+        'StartMenu' { 'MainFeature,StartMenuShortcutFeature' }
+        default { 'MainFeature' }
+    }
+    $argumentLine = '/i "{0}" /qn /norestart /l*v "{1}" ADDLOCAL={2}' -f $MsiPath, $logPath, $features
     $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') -ArgumentList $argumentLine -Wait -PassThru
     Write-Host ("Log do Windows Installer: " + $logPath)
     if ($process.ExitCode -notin @(0, 3010, 1641)) {
@@ -114,6 +122,13 @@ try {
     $gacCopies = @(Get-ChildItem -LiteralPath $gacRoot -Recurse -Filter 'IisDark.Hook.dll' -ErrorAction SilentlyContinue)
     if (-not (Test-Path -LiteralPath $installedLauncher) -or -not (Test-Path -LiteralPath $installedHook) -or $gacCopies.Count -eq 0) {
         Stop-Install 'A verificação pós-instalação falhou (Launcher/Hook/GAC). Execute uninstall.ps1 e tente novamente.'
+    }
+    $desktopShortcut = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'IisDark.lnk'
+    $startMenuShortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'IisDark\IisDark.lnk'
+    $desktopExpected = $Shortcuts -in @('Both', 'Desktop')
+    $startMenuExpected = $Shortcuts -in @('Both', 'StartMenu')
+    if ($desktopExpected -ne (Test-Path -LiteralPath $desktopShortcut) -or $startMenuExpected -ne (Test-Path -LiteralPath $startMenuShortcut)) {
+        Stop-Install 'A verificação pós-instalação dos atalhos falhou.'
     }
     if ($process.ExitCode -in @(3010, 1641)) {
         Write-Host 'Instalado; o Windows pediu reinicialização. Reinicie antes de usar o IisDark.' -ForegroundColor Yellow

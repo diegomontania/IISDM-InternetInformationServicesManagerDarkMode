@@ -62,7 +62,18 @@ try {
     $env:TEMP = $wixTemp
     $env:TMP = $wixTemp
     try {
+        $extensionList = & $wix extension list 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "Falha ao consultar extensões do WiX: $extensionList"
+        }
+        if (($extensionList -join "`n") -notmatch 'WixToolset\.UI\.wixext') {
+            $extensionAdd = & $wix extension add WixToolset.UI.wixext/5.0.2 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                throw "Falha ao instalar WixToolset.UI.wixext/5.0.2: $extensionAdd"
+            }
+        }
         & $wix build $wxs -arch x64 -o $OutputPath `
+            -ext WixToolset.UI.wixext `
             -d "SourceDir=$sourceDirectory" -d "RepoRoot=$root" -d "ProductVersion=$productVersion"
         if ($LASTEXITCODE -ne 0) {
             throw "Falha no WiX (exit $LASTEXITCODE)."

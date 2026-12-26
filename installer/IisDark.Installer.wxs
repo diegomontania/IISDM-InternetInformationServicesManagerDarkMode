@@ -1,4 +1,5 @@
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="IisDark"
            Manufacturer="IisDark contributors"
            Version="$(var.ProductVersion)"
@@ -11,6 +12,11 @@
     <Property Id="ARPHELPLINK" Value="https://github.com/diegomontania/IISDarkMode" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="ARPNOREPAIR" Value="1" />
+    <Property Id="ARPPRODUCTICON" Value="IisDarkIcon" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Use the IisDark shortcut to start IIS with the dark theme." />
+    <Icon Id="IisDarkIcon" SourceFile="$(var.RepoRoot)\assets\IisDark.ico" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.RepoRoot)\installer\license.rtf" />
+    <ui:WixUI Id="WixUI_FeatureTree" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="IisDark">
@@ -46,7 +52,7 @@
 
     <ComponentGroup Id="StartMenuShortcutComponents" Directory="ApplicationProgramsFolder">
       <Component Id="StartMenuShortcutComponent" Guid="073adeee-9128-4e57-948e-699567c068cb">
-        <Shortcut Id="StartMenuShortcut" Name="IisDark" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="StartMenuShortcut" Name="IisDark" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" Icon="IisDarkIcon" />
         <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
         <RegistryValue Root="HKLM" Key="Software\IisDark" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
@@ -54,17 +60,23 @@
 
     <ComponentGroup Id="DesktopShortcutComponents" Directory="DesktopFolder">
       <Component Id="DesktopShortcutComponent" Guid="79cc6233-2912-4519-beeb-2e670363fa3e">
-        <Shortcut Id="DesktopShortcut" Name="IisDark" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="DesktopShortcut" Name="IisDark" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" Icon="IisDarkIcon" />
         <RegistryValue Root="HKLM" Key="Software\IisDark" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
 
-    <Feature Id="MainFeature" Title="IisDark" Level="1">
+    <Feature Id="MainFeature" Title="IisDark" Description="IisDark launcher, Hook and theme." Level="1" AllowAbsent="no">
       <ComponentGroupRef Id="LauncherComponents" />
       <ComponentGroupRef Id="HookFileComponents" />
       <ComponentGroupRef Id="GacComponents" />
-      <ComponentGroupRef Id="StartMenuShortcutComponents" />
+    </Feature>
+
+    <Feature Id="DesktopShortcutFeature" Title="Desktop shortcut" Description="Create an IisDark shortcut on the Desktop." Level="1" AllowAbsent="yes">
       <ComponentGroupRef Id="DesktopShortcutComponents" />
+    </Feature>
+
+    <Feature Id="StartMenuShortcutFeature" Title="Start Menu shortcut" Description="Create an IisDark shortcut in the Start Menu." Level="1" AllowAbsent="yes">
+      <ComponentGroupRef Id="StartMenuShortcutComponents" />
     </Feature>
   </Package>
 </Wix>

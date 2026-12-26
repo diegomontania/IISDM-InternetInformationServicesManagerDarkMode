@@ -4,6 +4,7 @@
     <AssemblyName>IisDark.Launcher</AssemblyName>
     <RootNamespace>IisDark.Launcher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\IisDark.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Shared\ClrCompatibility.cs" Link="ClrCompatibility.cs" />

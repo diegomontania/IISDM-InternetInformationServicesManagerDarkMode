@@ -24,6 +24,9 @@ keys/*.snk
 # Local evidence
 docs/evidence/
 
+# WiX extension cache (downloaded by build-installer.ps1)
+.wix/
+
 # OS files
 Thumbs.db
 Desktop.ini
