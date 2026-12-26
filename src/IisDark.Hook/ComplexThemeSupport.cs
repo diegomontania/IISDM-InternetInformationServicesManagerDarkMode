@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -21,6 +22,10 @@ namespace IisDark.Hook
             typeof(ListViewGroup).GetField(
                 "id",
                 BindingFlags.Instance | BindingFlags.NonPublic);
+        private const string AlertsPanelTypeName =
+            "Microsoft.Web.Management.Host.UserInterface.Tasks.AlertsPanel";
+        private static FieldInfo _taskLinesField;
+        private static FieldInfo _taskLineHeightsField;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct ListViewRect
@@ -91,9 +96,17 @@ namespace IisDark.Hook
                 {
                     control.Paint += OnDisabledLabelPaint;
                 }
+                else if (control is GroupBox)
+                {
+                    control.Paint += OnGroupBoxCaptionPaint;
+                }
                 else if (control is ButtonBase)
                 {
                     control.Paint += OnDisabledButtonPaint;
+                    if (control is CheckBox || control is RadioButton)
+                    {
+                        control.Paint += OnCheckGlyphPaint;
+                    }
                 }
             }
             catch
@@ -123,7 +136,12 @@ namespace IisDark.Hook
 
                 TextBox textBox = control as TextBox;
                 ListView listView = control as ListView;
+                bool alertsPanel = string.Equals(
+                    control.GetType().FullName,
+                    AlertsPanelTypeName,
+                    StringComparison.Ordinal);
                 if (textBox == null
+                    && !alertsPanel
                     && (listView == null
                         || !listView.ShowGroups
                         || listView.Groups.Count == 0
@@ -139,6 +157,10 @@ namespace IisDark.Hook
                     if (textBox != null)
                     {
                         DrawDisabledTextBox(textBox, graphics);
+                    }
+                    else if (alertsPanel)
+                    {
+                        DrawTaskPanelAlerts(control, graphics);
                     }
                     else
                     {
@@ -238,8 +260,119 @@ namespace IisDark.Hook
                             | TextFormatFlags.VerticalCenter
                             | TextFormatFlags.Left
                             | TextFormatFlags.EndEllipsis);
+
+                    int separatorStart = textBounds.Right + 6;
+                    int separatorEnd = header.Right - 28;
+                    if (separatorEnd - separatorStart > 4)
+                    {
+                        int separatorY = header.Top + (header.Height / 2);
+                        using (Pen separatorPen = new Pen(ThemePalette.Border))
+                        {
+                            graphics.DrawLine(
+                                separatorPen,
+                                separatorStart,
+                                separatorY,
+                                separatorEnd,
+                                separatorY);
+                        }
+                    }
                 }
             }
+        }
+
+        private static void DrawTaskPanelAlerts(Control control, Graphics graphics)
+        {
+            try
+            {
+                if (_taskLinesField == null || _taskLineHeightsField == null)
+                {
+                    _taskLinesField = FindField(control.GetType(), "_lines");
+                    _taskLineHeightsField = FindField(control.GetType(), "_lineHeights");
+                }
+
+                if (_taskLinesField == null || _taskLineHeightsField == null)
+                {
+                    return;
+                }
+
+                System.Collections.IList lines =
+                    _taskLinesField.GetValue(control) as System.Collections.IList;
+                System.Collections.IList heights =
+                    _taskLineHeightsField.GetValue(control) as System.Collections.IList;
+                if (lines == null || heights == null)
+                {
+                    return;
+                }
+
+                ScrollableControl scrollable = control as ScrollableControl;
+                bool verticalScroll = scrollable != null && scrollable.VerticalScroll.Visible;
+                int top = 4 + (verticalScroll ? scrollable.AutoScrollPosition.Y : 0);
+                int lineWidth = control.Width
+                    - 2
+                    - (verticalScroll ? SystemInformation.VerticalScrollBarWidth : 0);
+                int count = Math.Min(lines.Count, heights.Count);
+                for (int i = 0; i < count; i++)
+                {
+                    object line = lines[i];
+                    int height = (int)heights[i];
+                    if (height <= 0)
+                    {
+                        continue;
+                    }
+
+                    if (line != null
+                        && string.Equals(
+                            line.GetType().Name,
+                            "MessageTaskItemLine",
+                            StringComparison.Ordinal))
+                    {
+                        Rectangle bounds = new Rectangle(
+                            4,
+                            top,
+                            Math.Max(0, lineWidth - 8),
+                            Math.Max(0, height - 5));
+                        if (bounds.Width > 0 && bounds.Height > 0)
+                        {
+                            using (SolidBrush fill = new SolidBrush(ThemePalette.AlertBackground))
+                            {
+                                graphics.FillRectangle(fill, bounds);
+                            }
+
+                            using (Pen border = new Pen(ThemePalette.AlertBorder))
+                            {
+                                graphics.DrawRectangle(
+                                    border,
+                                    bounds.Left,
+                                    bounds.Top,
+                                    bounds.Width - 1,
+                                    bounds.Height - 1);
+                            }
+                        }
+                    }
+
+                    top += height;
+                }
+            }
+            catch
+            {
+                // O gradiente nativo do TaskPanel continua válido se o overlay falhar.
+            }
+        }
+
+        private static FieldInfo FindField(Type type, string name)
+        {
+            for (Type current = type; current != null; current = current.BaseType)
+            {
+                FieldInfo field = current.GetField(
+                    name,
+                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                if (field != null)
+                {
+                    return field;
+                }
+            }
+
+            return null;
         }
 
         private static void DrawDisabledTextBox(TextBox textBox, Graphics graphics)
@@ -323,6 +456,178 @@ namespace IisDark.Hook
             catch
             {
                 // Mantém o último desenho válido; pintura não pode propagar exceção.
+            }
+        }
+
+        private static void OnGroupBoxCaptionPaint(object sender, PaintEventArgs e)
+        {
+            GroupBox groupBox = sender as GroupBox;
+            if (groupBox == null
+                || string.IsNullOrEmpty(groupBox.Text))
+            {
+                return;
+            }
+
+            try
+            {
+                TextFormatFlags flags = TextFormatFlags.TextBoxControl
+                    | TextFormatFlags.WordBreak
+                    | TextFormatFlags.PreserveGraphicsClipping
+                    | TextFormatFlags.PreserveGraphicsTranslateTransform
+                    | TextFormatFlags.HidePrefix;
+                if (groupBox.RightToLeft == RightToLeft.Yes)
+                {
+                    flags |= TextFormatFlags.Right | TextFormatFlags.RightToLeft;
+                }
+
+                Rectangle bounds = groupBox.ClientRectangle;
+                bool visualStyles = Application.RenderWithVisualStyles;
+                Rectangle textBounds = bounds;
+                textBounds.Width = Math.Max(0, bounds.Width - (visualStyles ? 14 : 16));
+                Size measured = TextRenderer.MeasureText(
+                    e.Graphics,
+                    groupBox.Text,
+                    groupBox.Font,
+                    new Size(textBounds.Width, textBounds.Height),
+                    flags);
+                textBounds.Width = measured.Width;
+                textBounds.Height = measured.Height;
+                if ((flags & TextFormatFlags.Right) == TextFormatFlags.Right)
+                {
+                    textBounds.X = bounds.Right - textBounds.Width - (visualStyles ? 6 : 8);
+                }
+                else
+                {
+                    textBounds.X += visualStyles ? 6 : 8;
+                }
+
+                Color textColor = groupBox.Enabled
+                    ? ThemePalette.Text
+                    : ThemePalette.TextDisabled;
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    groupBox.Text,
+                    groupBox.Font,
+                    textBounds,
+                    textColor,
+                    groupBox.BackColor,
+                    flags);
+            }
+            catch
+            {
+                // O caption já desenhado pelo GroupBox permanece válido se o overlay falhar.
+            }
+        }
+
+        private static void OnCheckGlyphPaint(object sender, PaintEventArgs e)
+        {
+            CheckBox checkBox = sender as CheckBox;
+            RadioButton radioButton = sender as RadioButton;
+            if (checkBox == null && radioButton == null)
+            {
+                return;
+            }
+
+            bool marked = checkBox != null
+                ? checkBox.CheckState != CheckState.Unchecked
+                : radioButton.Checked;
+            if (!marked)
+            {
+                return;
+            }
+
+            try
+            {
+                ButtonBase button = (ButtonBase)sender;
+                Rectangle textBounds;
+                Rectangle checkBounds;
+                if (!TryGetNativeButtonLayout(
+                    button,
+                    e,
+                    out textBounds,
+                    out checkBounds)
+                    || checkBounds.Width < 3
+                    || checkBounds.Height < 3)
+                {
+                    return;
+                }
+
+                Graphics graphics = e.Graphics;
+                SmoothingMode savedSmoothing = graphics.SmoothingMode;
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                try
+                {
+                    using (SolidBrush accent = new SolidBrush(ThemePalette.Accent))
+                    {
+                        if (radioButton != null)
+                        {
+                            graphics.FillEllipse(accent, checkBounds);
+                            float dotWidth = checkBounds.Width * 0.38f;
+                            float dotHeight = checkBounds.Height * 0.38f;
+                            RectangleF dot = new RectangleF(
+                                checkBounds.Left + ((checkBounds.Width - dotWidth) / 2f),
+                                checkBounds.Top + ((checkBounds.Height - dotHeight) / 2f),
+                                dotWidth,
+                                dotHeight);
+                            using (SolidBrush dotBrush = new SolidBrush(Color.White))
+                            {
+                                graphics.FillEllipse(dotBrush, dot);
+                            }
+                        }
+                        else
+                        {
+                            graphics.FillRectangle(accent, checkBounds);
+                            if (checkBox.CheckState == CheckState.Indeterminate)
+                            {
+                                float thickness = Math.Max(1.5f, checkBounds.Height * 0.14f);
+                                using (Pen dash = new Pen(Color.White, thickness))
+                                {
+                                    dash.StartCap = LineCap.Round;
+                                    dash.EndCap = LineCap.Round;
+                                    float dashY = checkBounds.Top + (checkBounds.Height * 0.5f);
+                                    graphics.DrawLine(
+                                        dash,
+                                        checkBounds.Left + (checkBounds.Width * 0.24f),
+                                        dashY,
+                                        checkBounds.Left + (checkBounds.Width * 0.76f),
+                                        dashY);
+                                }
+                            }
+                            else
+                            {
+                                float thickness = Math.Max(1.5f, checkBounds.Height * 0.15f);
+                                using (Pen tick = new Pen(Color.White, thickness))
+                                {
+                                    tick.StartCap = LineCap.Round;
+                                    tick.EndCap = LineCap.Round;
+                                    tick.LineJoin = LineJoin.Round;
+                                    graphics.DrawLines(
+                                        tick,
+                                        new PointF[]
+                                        {
+                                            new PointF(
+                                                checkBounds.Left + (checkBounds.Width * 0.20f),
+                                                checkBounds.Top + (checkBounds.Height * 0.52f)),
+                                            new PointF(
+                                                checkBounds.Left + (checkBounds.Width * 0.42f),
+                                                checkBounds.Top + (checkBounds.Height * 0.75f)),
+                                            new PointF(
+                                                checkBounds.Left + (checkBounds.Width * 0.80f),
+                                                checkBounds.Top + (checkBounds.Height * 0.27f))
+                                        });
+                                }
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    graphics.SmoothingMode = savedSmoothing;
+                }
+            }
+            catch
+            {
+                // O glifo nativo continua válido se o desenho próprio falhar.
             }
         }
 
@@ -413,12 +718,14 @@ namespace IisDark.Hook
             }
         }
 
-        private static bool TryGetNativeButtonTextBounds(
+        private static bool TryGetNativeButtonLayout(
             ButtonBase button,
             PaintEventArgs paintEvent,
-            out Rectangle textBounds)
+            out Rectangle textBounds,
+            out Rectangle checkBounds)
         {
             textBounds = Rectangle.Empty;
+            checkBounds = Rectangle.Empty;
             try
             {
                 PropertyInfo adapterProperty = typeof(ButtonBase).GetProperty(
@@ -490,12 +797,28 @@ namespace IisDark.Hook
                 }
 
                 textBounds = bounds;
+                FieldInfo checkBoundsField = layout.GetType().GetField(
+                    "checkBounds",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (checkBoundsField != null)
+                {
+                    checkBounds = (Rectangle)checkBoundsField.GetValue(layout);
+                }
                 return true;
             }
             catch
             {
                 return false;
             }
+        }
+
+        private static bool TryGetNativeButtonTextBounds(
+            ButtonBase button,
+            PaintEventArgs paintEvent,
+            out Rectangle textBounds)
+        {
+            Rectangle checkBounds;
+            return TryGetNativeButtonLayout(button, paintEvent, out textBounds, out checkBounds);
         }
 
         private static Rectangle Inset(Rectangle bounds, Padding padding)

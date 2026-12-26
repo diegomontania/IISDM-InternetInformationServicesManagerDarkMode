@@ -90,6 +90,18 @@ namespace IisDark.Tests
                 Assert.IsTrue(
                     report["complexTestDisabledCheckNativeLayout"].StartsWith("True:"),
                     "O textBounds nativo do ButtonBase não foi encontrado.");
+                Assert.IsTrue(
+                    int.Parse(report["complexTestCheckedCheckAccentPixels"], CultureInfo.InvariantCulture) > 20,
+                    "O CheckBox marcado não recebeu o glifo azul de destaque.");
+                Assert.IsTrue(
+                    int.Parse(report["complexTestCheckedRadioAccentPixels"], CultureInfo.InvariantCulture) > 20,
+                    "O RadioButton marcado não recebeu o glifo azul de destaque.");
+                Assert.IsTrue(
+                    int.Parse(report["complexTestGroupBoxCaptionBrightPixels"], CultureInfo.InvariantCulture) > 20,
+                    "O caption do GroupBox continuou escuro após o ForeColor ser sobrescrito.");
+                Assert.IsTrue(
+                    int.Parse(report["complexTestGroupHeaderLinePixels"], CultureInfo.InvariantCulture) > 30,
+                    "A linha divisória do cabeçalho de grupo do ListView continua invisível.");
 
                 double brightFraction = double.Parse(
                     report["complexTestScreenshotBrightFraction"],

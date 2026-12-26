@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -31,6 +32,22 @@ namespace IisDark.TestHost
 
     internal static class ComplexControlsTest
     {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect
+        {
+            internal int Left;
+            internal int Top;
+            internal int Right;
+            internal int Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(
+            IntPtr windowHandle,
+            uint message,
+            IntPtr wParam,
+            ref NativeRect rectangle);
+
         internal static ComplexControlsTestReport Run(string runId)
         {
             string tag = string.IsNullOrEmpty(runId)
@@ -43,6 +60,7 @@ namespace IisDark.TestHost
             ComplexControlsForm main = null;
             try
             {
+                Application.EnableVisualStyles();
                 result.Ready = HookRuntime.WaitUntilReady(5000);
                 main = new ComplexControlsForm
                 {
@@ -251,6 +269,50 @@ namespace IisDark.TestHost
                     BorderStyle = BorderStyle.None,
                     Enabled = false
                 };
+                ListView groupedList = new ListView
+                {
+                    View = View.Details,
+                    ShowGroups = true,
+                    Location = new Point(10, 458),
+                    Size = new Size(440, 70)
+                };
+                groupedList.Columns.Add("Item", 400);
+                ListViewGroup firstGroup = new ListViewGroup("Grupo A");
+                ListViewGroup secondGroup = new ListViewGroup("Grupo B");
+                groupedList.Groups.Add(firstGroup);
+                groupedList.Groups.Add(secondGroup);
+                groupedList.Items.Add(new ListViewItem("Item A", firstGroup));
+                groupedList.Items.Add(new ListViewItem("Item B", secondGroup));
+
+                GroupBox captionGroup = new GroupBox
+                {
+                    Text = "Título do grupo",
+                    Location = new Point(10, 535),
+                    Size = new Size(440, 105)
+                };
+                CheckBox checkedCheck = new CheckBox
+                {
+                    Text = "Opção marcada",
+                    AutoSize = true,
+                    Checked = true,
+                    Location = new Point(12, 24)
+                };
+                RadioButton checkedRadio = new RadioButton
+                {
+                    Text = "Opção selecionada",
+                    AutoSize = true,
+                    Checked = true,
+                    Location = new Point(12, 50)
+                };
+                Label groupLabel = new Label
+                {
+                    Text = "Conteúdo",
+                    AutoSize = true,
+                    Location = new Point(220, 27)
+                };
+                captionGroup.Controls.Add(checkedCheck);
+                captionGroup.Controls.Add(checkedRadio);
+                captionGroup.Controls.Add(groupLabel);
 
                 host.Controls.Add(list);
                 host.Controls.Add(tree);
@@ -266,6 +328,8 @@ namespace IisDark.TestHost
                 host.Controls.Add(disabledButton);
                 host.Controls.Add(disabledCheck);
                 host.Controls.Add(disabledTextBox);
+                host.Controls.Add(groupedList);
+                host.Controls.Add(captionGroup);
                 main.Controls.Add(host);
                 main.Controls.Add(menu);
                 main.Controls.Add(status);
@@ -273,6 +337,9 @@ namespace IisDark.TestHost
                 main.Show();
                 result.MainHwnd = main.Handle;
                 PumpFor(900);
+                captionGroup.ForeColor = Color.Black;
+                captionGroup.Invalidate();
+                PumpFor(100);
 
                 list.Focus();
                 list.Items[1].Selected = true;
@@ -368,6 +435,29 @@ namespace IisDark.TestHost
                     result.DisabledButtonDarkPixels = DarkPixelsInControl(bitmap, main, disabledButton, 0, 0);
                     result.DisabledCheckDarkPixels = DarkPixelsInControl(bitmap, main, disabledCheck, 20, 0);
                     result.DisabledCheckNativeLayout = NativeButtonLayoutReport(disabledCheck);
+                    result.CheckedCheckAccentPixels = AccentPixelsInControl(
+                        bitmap,
+                        main,
+                        checkedCheck);
+                    result.CheckedRadioAccentPixels = AccentPixelsInControl(
+                        bitmap,
+                        main,
+                        checkedRadio);
+                    result.GroupBoxCaptionBrightPixels = BrightPixelsInGroupBoxCaption(
+                        bitmap,
+                        main,
+                        captionGroup);
+                    int linePixels;
+                    string lineBrightest;
+                    MeasureGroupHeaderLine(
+                        bitmap,
+                        main,
+                        groupedList,
+                        firstGroup,
+                        out linePixels,
+                        out lineBrightest);
+                    result.GroupHeaderLinePixels = linePixels;
+                    result.GroupHeaderLineBrightest = lineBrightest;
                 });
 
                 main.Close();
@@ -523,6 +613,161 @@ namespace IisDark.TestHost
             return count;
         }
 
+        private static int AccentPixelsInControl(Bitmap bitmap, Form form, Control control)
+        {
+            Point screen = control.PointToScreen(Point.Empty);
+            int left = Math.Max(0, screen.X - form.Left);
+            int top = Math.Max(0, screen.Y - form.Top);
+            int right = Math.Min(bitmap.Width, left + Math.Min(30, control.Width));
+            int bottom = Math.Min(bitmap.Height, top + control.Height);
+            int count = 0;
+            for (int y = top; y < bottom; y++)
+            {
+                for (int x = left; x < right; x++)
+                {
+                    Color color = bitmap.GetPixel(x, y);
+                    if (color.B >= 200 && color.G >= 120 && color.B > color.R + 60)
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        private static int BrightPixelsInGroupBoxCaption(
+            Bitmap bitmap,
+            Form form,
+            GroupBox groupBox)
+        {
+            bool visualStyles = Application.RenderWithVisualStyles;
+            TextFormatFlags flags = TextFormatFlags.TextBoxControl
+                | TextFormatFlags.WordBreak
+                | TextFormatFlags.PreserveGraphicsClipping
+                | TextFormatFlags.PreserveGraphicsTranslateTransform
+                | TextFormatFlags.HidePrefix;
+            Size measured = TextRenderer.MeasureText(
+                groupBox.Text,
+                groupBox.Font,
+                new Size(
+                    Math.Max(0, groupBox.Width - (visualStyles ? 14 : 16)),
+                    groupBox.Height),
+                flags);
+            Point screen = groupBox.PointToScreen(Point.Empty);
+            int left = Math.Max(0, screen.X - form.Left + (visualStyles ? 6 : 8));
+            int top = Math.Max(0, screen.Y - form.Top);
+            int right = Math.Min(bitmap.Width, left + measured.Width + 2);
+            int bottom = Math.Min(bitmap.Height, top + measured.Height);
+            int count = 0;
+            for (int y = top; y < bottom; y++)
+            {
+                for (int x = left; x < right; x++)
+                {
+                    Color color = bitmap.GetPixel(x, y);
+                    if (color.R >= 150 && color.G >= 150 && color.B >= 150)
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        private static void MeasureGroupHeaderLine(
+            Bitmap bitmap,
+            Form form,
+            ListView listView,
+            ListViewGroup group,
+            out int brightPixels,
+            out string brightest)
+        {
+            brightPixels = 0;
+            brightest = string.Empty;
+            Rectangle header = GetGroupHeaderRectangle(listView, group);
+            if (header.Width <= 0 || header.Height <= 0)
+            {
+                return;
+            }
+
+            int textWidth;
+            using (Font headerFont = new Font(
+                listView.Font,
+                listView.Font.Style | FontStyle.Bold))
+            {
+                textWidth = TextRenderer.MeasureText(
+                    group.Header,
+                    headerFont,
+                    Size.Empty,
+                    TextFormatFlags.SingleLine
+                        | TextFormatFlags.NoPrefix
+                        | TextFormatFlags.NoPadding).Width;
+            }
+
+            int availableWidth = header.Width - 4 - 28;
+            int textAreaWidth = Math.Min(textWidth + 10, Math.Max(0, availableWidth));
+            int start = header.Left + 4 + textAreaWidth + 6;
+            int end = header.Right - 28;
+            int y = header.Top + (header.Height / 2);
+            Point origin = listView.PointToScreen(Point.Empty);
+            int bitmapX = origin.X - form.Left;
+            int bitmapY = origin.Y - form.Top;
+            int best = -1;
+            for (int x = start; x < end; x++)
+            {
+                Color color = bitmap.GetPixel(bitmapX + x, bitmapY + y);
+                int brightness = (color.R + color.G + color.B) / 3;
+                if (brightness >= 55)
+                {
+                    brightPixels++;
+                }
+
+                if (brightness > best)
+                {
+                    best = brightness;
+                    brightest = Hex(color);
+                }
+            }
+        }
+
+        private static Rectangle GetGroupHeaderRectangle(
+            ListView listView,
+            ListViewGroup group)
+        {
+            FieldInfo idField = typeof(ListViewGroup).GetField(
+                "id",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            if (idField == null)
+            {
+                return Rectangle.Empty;
+            }
+
+            object idValue = idField.GetValue(group);
+            if (!(idValue is int))
+            {
+                return Rectangle.Empty;
+            }
+
+            NativeRect rectangle = new NativeRect();
+            rectangle.Top = 1;
+            IntPtr result = SendMessage(
+                listView.Handle,
+                0x1062,
+                new IntPtr((int)idValue),
+                ref rectangle);
+            if (result == IntPtr.Zero)
+            {
+                return Rectangle.Empty;
+            }
+
+            return Rectangle.FromLTRB(
+                rectangle.Left,
+                rectangle.Top,
+                rectangle.Right,
+                rectangle.Bottom);
+        }
+
         private static string NativeButtonLayoutReport(ButtonBase button)
         {
             try
@@ -648,6 +893,11 @@ namespace IisDark.TestHost
         internal int DisabledButtonDarkPixels;
         internal int DisabledCheckDarkPixels;
         internal string DisabledCheckNativeLayout;
+        internal int CheckedCheckAccentPixels;
+        internal int CheckedRadioAccentPixels;
+        internal int GroupBoxCaptionBrightPixels;
+        internal int GroupHeaderLinePixels;
+        internal string GroupHeaderLineBrightest;
 
         internal string ToReportText()
         {
@@ -721,6 +971,11 @@ namespace IisDark.TestHost
             builder.AppendLine("complexTestDisabledButtonDarkPixels=" + DisabledButtonDarkPixels);
             builder.AppendLine("complexTestDisabledCheckDarkPixels=" + DisabledCheckDarkPixels);
             builder.AppendLine("complexTestDisabledCheckNativeLayout=" + DisabledCheckNativeLayout);
+            builder.AppendLine("complexTestCheckedCheckAccentPixels=" + CheckedCheckAccentPixels);
+            builder.AppendLine("complexTestCheckedRadioAccentPixels=" + CheckedRadioAccentPixels);
+            builder.AppendLine("complexTestGroupBoxCaptionBrightPixels=" + GroupBoxCaptionBrightPixels);
+            builder.AppendLine("complexTestGroupHeaderLinePixels=" + GroupHeaderLinePixels);
+            builder.AppendLine("complexTestGroupHeaderLineBrightest=" + (GroupHeaderLineBrightest ?? string.Empty));
             return builder.ToString();
         }
     }

@@ -23,6 +23,8 @@ namespace IisDark.Hook
         internal static readonly Color Pressed = Color.FromArgb(70, 70, 78);
         internal static readonly Color Error = Color.FromArgb(240, 105, 105);
         internal static readonly Color Warning = Color.FromArgb(232, 181, 92);
+        internal static readonly Color AlertBackground = Color.FromArgb(48, 43, 32);
+        internal static readonly Color AlertBorder = Color.FromArgb(135, 112, 68);
     }
 
     internal enum ThemeStrategy
