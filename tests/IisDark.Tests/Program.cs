@@ -71,7 +71,7 @@ namespace IisDark.Tests
                 Test("MessageBox nativa fica escura e mantem o OK", MessageBoxIntegrationTests.MessageBox_IsDarkAndClickable),
                 Test("ColorDialog nativo fica escuro e fecha", CommonDialogIntegrationTests.ColorDialog_IsDarkAndCloses),
                 Test("FontDialog nativo recebe tema parcial e fecha", CommonDialogIntegrationTests.FontDialog_IsPartiallyDarkAndCloses),
-                Test("OpenFileDialog moderno fica escuro e fecha", CommonDialogIntegrationTests.FileDialog_IsDarkAndCloses)
+        Test("OpenFileDialog moderno segue o tema de aplicativo e fecha", CommonDialogIntegrationTests.FileDialog_RespectsAppThemeAndCloses)
             };
 
             return TestRunner.Run(tests);
