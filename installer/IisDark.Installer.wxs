@@ -1,0 +1,48 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="IisDark"
+           Manufacturer="IisDark contributors"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="9a0cf163-f46c-4f10-b0f2-56e7a6e65d81"
+           Scope="perMachine"
+           InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="Uma versão mais nova do IisDark já está instalada." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPCOMMENTS" Value="Tema escuro para o IIS Manager 10: Launcher e Hook instalado no GAC." />
+    <Property Id="ARPHELPLINK" Value="https://github.com/diegomontania/IISDarkMode" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="IisDark">
+        <Directory Id="HOOKFOLDER" Name="hook" />
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="LauncherComponents" Directory="INSTALLFOLDER">
+      <Component Id="LauncherFiles" Guid="0d59f790-4a9e-4c4e-96b7-3e0b5df1f437">
+        <File Id="LauncherExe" Source="$(var.SourceDir)\IisDark.Launcher.exe" KeyPath="yes" />
+        <File Id="LauncherConfig" Source="$(var.SourceDir)\IisDark.Launcher.exe.config" />
+        <File Id="LicenseFile" Source="$(var.RepoRoot)\LICENSE" />
+        <File Id="ReadmeFile" Source="$(var.RepoRoot)\README.md" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="HookFileComponents" Directory="HOOKFOLDER">
+      <Component Id="HookFile" Guid="7b6a138f-9ad9-4e3d-a05c-cfe0bc0f3ab5">
+        <File Id="HookCopy" Source="$(var.SourceDir)\hook\IisDark.Hook.dll" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="GacComponents" Directory="INSTALLFOLDER">
+      <Component Id="HookGac" Guid="e1e8d724-5be2-4723-95f8-6a12d73c6b8b">
+        <File Id="HookGlobal" Source="$(var.SourceDir)\hook\IisDark.Hook.dll" Assembly=".net" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="IisDark" Level="1">
+      <ComponentGroupRef Id="LauncherComponents" />
+      <ComponentGroupRef Id="HookFileComponents" />
+      <ComponentGroupRef Id="GacComponents" />
+    </Feature>
+  </Package>
+</Wix>
