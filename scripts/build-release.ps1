@@ -1,7 +1,11 @@
 [CmdletBinding()]
 param(
     [switch]$SkipBuild,
-    [switch]$AllowDirty
+    [switch]$AllowDirty,
+    [string]$CodeSigningCertificatePath,
+    [string]$TimestampUrl = 'http://timestamp.digicert.com',
+    [switch]$NoTimestamp,
+    [switch]$RequireValidSignature
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +39,20 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw "build.ps1 falhou (exit $LASTEXITCODE)." }
 }
 
+$signingRequested = -not [string]::IsNullOrWhiteSpace($CodeSigningCertificatePath)
+$signScript = Join-Path $root 'scripts\sign-artifacts.ps1'
+$signBaseArguments = @('-CertificatePath', $CodeSigningCertificatePath, '-TimestampUrl', $TimestampUrl)
+if ($NoTimestamp) { $signBaseArguments += '-NoTimestamp' }
+if ($RequireValidSignature) { $signBaseArguments += '-RequireValidSignature' }
+
+if ($signingRequested) {
+    $binarySignArguments = @('-Stage', 'Binaries') + $signBaseArguments
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $signScript @binarySignArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw 'sign-artifacts.ps1 (Binaries) falhou.'
+    }
+}
+
 $releaseDirectory = Join-Path $root "artifacts\release\$version"
 if (Test-Path -LiteralPath $releaseDirectory) {
     Remove-Item -LiteralPath $releaseDirectory -Recurse -Force
@@ -45,6 +63,14 @@ $msi = Join-Path $releaseDirectory "IisDark-$version.msi"
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\build-installer.ps1') -Configuration Release -OutputPath $msi
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $msi)) {
     throw 'build-installer.ps1 falhou.'
+}
+
+if ($signingRequested) {
+    $msiSignArguments = @('-Stage', 'Msi', '-MsiPath', $msi) + $signBaseArguments
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $signScript @msiSignArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw 'sign-artifacts.ps1 (Msi) falhou.'
+    }
 }
 
 $packageDirectory = Join-Path $releaseDirectory 'package'

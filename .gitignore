@@ -10,6 +10,8 @@ TestResults/
 # Local signing keys (never publish the private key)
 keys/*.snk
 *.snk
+*.pfx
+*.p12
 
 # Local tooling, probes and downloaded packages
 .evidence/

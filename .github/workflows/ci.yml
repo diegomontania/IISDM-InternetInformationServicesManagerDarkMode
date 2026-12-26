@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-package:
+    name: Build, 45 tests, MSI and package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Install WiX 5.0.2 locally
+        shell: powershell
+        run: dotnet tool install --tool-path .tools\wix5 wix --version 5.0.2
+
+      - name: Build, test and package
+        shell: powershell
+        run: .\scripts\build-release.ps1
+
+      - name: Upload release assets
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iisdark-ci-${{ github.sha }}
+          path: artifacts/release
+          if-no-files-found: error
+          retention-days: 14
