@@ -27,7 +27,7 @@ namespace IisDark.Hook
 
     internal static class ControlBridge
     {
-        private const string ModeEnvironmentVariable = "IISDARK_CONTROL_BRIDGE";
+        private const string ModeEnvironmentVariable = HookContract.ControlBridgeEnvironmentVariable;
         private const int MaxDiscoveryAttempts = 12;
         private const int TimingMaxMessages = 32;
         private const string DispatchMessageName = "IisDark.ControlBridge.Dispatch";
@@ -180,8 +180,8 @@ namespace IisDark.Hook
             if (_mode == ControlBridgeMode.Visual)
             {
                 _visualTrigger = NormalizeVisualTrigger(
-                    Environment.GetEnvironmentVariable("IISDARK_VISUAL_TRIGGER"));
-                Environment.SetEnvironmentVariable("IISDARK_VISUAL_TRIGGER", null);
+                    Environment.GetEnvironmentVariable(HookContract.VisualTriggerEnvironmentVariable));
+                Environment.SetEnvironmentVariable(HookContract.VisualTriggerEnvironmentVariable, null);
             }
             EnqueueReport(
                 "control-bridge-started",

@@ -17,6 +17,10 @@
         <Directory Id="HOOKFOLDER" Name="hook" />
       </Directory>
     </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="IisDark" />
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder" />
 
     <ComponentGroup Id="LauncherComponents" Directory="INSTALLFOLDER">
       <Component Id="LauncherFiles" Guid="0d59f790-4a9e-4c4e-96b7-3e0b5df1f437">
@@ -40,10 +44,27 @@
       </Component>
     </ComponentGroup>
 
+    <ComponentGroup Id="StartMenuShortcutComponents" Directory="ApplicationProgramsFolder">
+      <Component Id="StartMenuShortcutComponent" Guid="073adeee-9128-4e57-948e-699567c068cb">
+        <Shortcut Id="StartMenuShortcut" Name="IisDark" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="Software\IisDark" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="DesktopShortcutComponents" Directory="DesktopFolder">
+      <Component Id="DesktopShortcutComponent" Guid="79cc6233-2912-4519-beeb-2e670363fa3e">
+        <Shortcut Id="DesktopShortcut" Name="IisDark" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\IisDark" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
     <Feature Id="MainFeature" Title="IisDark" Level="1">
       <ComponentGroupRef Id="LauncherComponents" />
       <ComponentGroupRef Id="HookFileComponents" />
       <ComponentGroupRef Id="GacComponents" />
+      <ComponentGroupRef Id="StartMenuShortcutComponents" />
+      <ComponentGroupRef Id="DesktopShortcutComponents" />
     </Feature>
   </Package>
 </Wix>

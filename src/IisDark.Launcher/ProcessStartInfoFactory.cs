@@ -22,12 +22,16 @@ namespace IisDark.Launcher
             startInfo.EnvironmentVariables.Remove(HookContract.AssemblyEnvironmentVariable);
             startInfo.EnvironmentVariables.Remove(HookContract.TypeEnvironmentVariable);
             startInfo.EnvironmentVariables.Remove(HookContract.RunIdEnvironmentVariable);
+            startInfo.EnvironmentVariables.Remove(HookContract.ControlBridgeEnvironmentVariable);
+            startInfo.EnvironmentVariables.Remove(HookContract.VisualTriggerEnvironmentVariable);
 
             if (enableTheme)
             {
                 startInfo.EnvironmentVariables[HookContract.AssemblyEnvironmentVariable] = hookAssemblyFullName;
                 startInfo.EnvironmentVariables[HookContract.TypeEnvironmentVariable] = HookContract.ManagerTypeName;
                 startInfo.EnvironmentVariables[HookContract.RunIdEnvironmentVariable] = runId;
+                startInfo.EnvironmentVariables[HookContract.ControlBridgeEnvironmentVariable] = HookContract.ControlBridgeVisualMode;
+                startInfo.EnvironmentVariables[HookContract.VisualTriggerEnvironmentVariable] = HookContract.VisualTriggerCombined;
             }
 
             return startInfo;

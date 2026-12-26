@@ -85,6 +85,23 @@ try {
     Note ("arpVersion=" + $arp[0].Version)
     Note ("installedHookSha256=" + (Get-FileHash -LiteralPath $hook -Algorithm SHA256).Hash)
     Note ("gacHookSha256=" + (Get-FileHash -LiteralPath $gacCopies[0].FullName -Algorithm SHA256).Hash)
+    $startMenuFolder = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'IisDark'
+    $startMenuShortcut = Join-Path $startMenuFolder 'IisDark.lnk'
+    $desktopShortcut = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'IisDark.lnk'
+    $shortcutShell = New-Object -ComObject WScript.Shell
+    $startMenuShortcutExists = Test-Path -LiteralPath $startMenuShortcut
+    $desktopShortcutExists = Test-Path -LiteralPath $desktopShortcut
+    $startMenuTargetOk = $false
+    $desktopTargetOk = $false
+    if ($startMenuShortcutExists) { $startMenuTargetOk = ($shortcutShell.CreateShortcut($startMenuShortcut).TargetPath -eq $launcher) }
+    if ($desktopShortcutExists) { $desktopTargetOk = ($shortcutShell.CreateShortcut($desktopShortcut).TargetPath -eq $launcher) }
+    Note ("startMenuShortcut=" + $startMenuShortcutExists)
+    Note ("desktopShortcut=" + $desktopShortcutExists)
+    Note ("startMenuTargetOk=" + $startMenuTargetOk)
+    Note ("desktopTargetOk=" + $desktopTargetOk)
+    if (-not $startMenuShortcutExists -or -not $desktopShortcutExists -or -not $startMenuTargetOk -or -not $desktopTargetOk) {
+        throw 'Atalhos do Menu Iniciar/Desktop ausentes ou com alvo incorreto.'
+    }
     & icacls.exe $installDir *> (Join-Path $EvidenceDirectory 'install-acl.txt')
     Note ("aclExit=" + $LASTEXITCODE)
 
@@ -93,8 +110,7 @@ try {
         New-Item -ItemType Directory -Path $logsDirectory -Force | Out-Null
     }
     $startedAt = Get-Date
-    $env:IISDARK_CONTROL_BRIDGE = 'visual'
-    $env:IISDARK_VISUAL_TRIGGER = 'combined'
+    Remove-Item -Path 'Env:IISDARK_CONTROL_BRIDGE','Env:IISDARK_VISUAL_TRIGGER' -ErrorAction SilentlyContinue
     foreach ($name in @('IISDARK_TEST_MODE', 'IISDARK_TEST_LOG_DIR')) {
         Remove-Item -Path ("Env:" + $name) -ErrorAction SilentlyContinue
     }
@@ -137,9 +153,11 @@ try {
     $hookText = Get-Content -LiteralPath $hookLog -Encoding UTF8 -TotalCount 20
     $hookDomainInitialized = @($hookText | Where-Object { $_ -match 'event=domain-initialized' }).Count -gt 0
     $hookMonitorStarted = @($hookText | Where-Object { $_ -match 'event=window-monitor-started' }).Count -gt 0
+    $hookBridgeStarted = @($hookText | Where-Object { $_ -match 'event=control-bridge-started' }).Count -gt 0
     Note ("hookDomainInitialized=" + $hookDomainInitialized)
     Note ("hookMonitorStarted=" + $hookMonitorStarted)
-    if (-not $preflightAvailable -or -not $preflightResolvedGac -or -not $launchedThemeEnabled -or -not $hookDomainInitialized -or -not $hookMonitorStarted) {
+    Note ("hookBridgeStarted=" + $hookBridgeStarted)
+    if (-not $preflightAvailable -or -not $preflightResolvedGac -or -not $launchedThemeEnabled -or -not $hookDomainInitialized -or -not $hookMonitorStarted -or -not $hookBridgeStarted) {
         throw 'Os logs não confirmam preflight/launch com tema.'
     }
 
@@ -222,7 +240,10 @@ public static class IisDarkAcceptanceNative {
         Note ("programFilesAfter=" + (Test-Path -LiteralPath $installDir))
         Note ("gacHooksAfter=" + $leftGac.Count)
         Note ("arpEntriesAfter=" + @(Get-ArpEntry).Count)
-        if ((Test-Path -LiteralPath $installDir) -or $leftGac.Count -ne 0 -or @(Get-ArpEntry).Count -ne 0) {
+        Note ("startMenuShortcutAfter=" + (Test-Path -LiteralPath $startMenuShortcut))
+        Note ("desktopShortcutAfter=" + (Test-Path -LiteralPath $desktopShortcut))
+        Note ("startMenuFolderAfter=" + (Test-Path -LiteralPath $startMenuFolder))
+        if ((Test-Path -LiteralPath $installDir) -or $leftGac.Count -ne 0 -or @(Get-ArpEntry).Count -ne 0 -or (Test-Path -LiteralPath $startMenuShortcut) -or (Test-Path -LiteralPath $desktopShortcut) -or (Test-Path -LiteralPath $startMenuFolder)) {
             throw 'Sobrou estado após a desinstalação.'
         }
     }
