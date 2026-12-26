@@ -55,6 +55,21 @@ namespace IisDark.TestHost
         [DllImport("user32.dll")]
         private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 
+        [DllImport("uxtheme.dll", EntryPoint = "#135")]
+        private static extern int SetPreferredAppMode(int preferredAppMode);
+
+        [DllImport("uxtheme.dll", EntryPoint = "#133")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool AllowDarkModeForWindow(
+            IntPtr hwnd,
+            [MarshalAs(UnmanagedType.Bool)] bool allow);
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hwnd, string subAppName, string subIdList);
+
+        [DllImport("user32.dll")]
+        private static extern bool RedrawWindow(IntPtr hwnd, IntPtr updateRect, IntPtr updateRegion, uint flags);
+
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentProcessId();
 
@@ -62,6 +77,7 @@ namespace IisDark.TestHost
         {
             CommonDialogTestReport result = new CommonDialogTestReport();
             result.Kind = kind ?? "color";
+            result.Experiment = Environment.GetEnvironmentVariable("IISDARK_COMMONDIALOG_EXPERIMENT") ?? string.Empty;
             result.Ready = HookRuntime.WaitUntilReady(5000);
             uint processId = GetCurrentProcessId();
 
@@ -99,6 +115,7 @@ namespace IisDark.TestHost
                         return;
                     }
 
+                    ApplyExperiment(dialog);
                     NativeRect rectangle;
                     if (!GetWindowRect(dialog, out rectangle))
                     {
@@ -208,6 +225,15 @@ namespace IisDark.TestHost
                 }
                 else if (string.Equals(result.Kind, "file", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (result.Experiment.IndexOf("pam-allow", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        result.AppliedPreferredAppMode = SetPreferredAppMode(1);
+                    }
+                    else if (result.Experiment.IndexOf("pam-default", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        result.AppliedPreferredAppMode = SetPreferredAppMode(0);
+                    }
+
                     using (OpenFileDialog dialog = new OpenFileDialog())
                     {
                         dialog.Title = "IisDark Open File";
@@ -234,6 +260,70 @@ namespace IisDark.TestHost
             worker.Join(2000);
             result.Shutdown = HookRuntime.Shutdown(5000);
             return result;
+        }
+
+        private static void ApplyExperiment(IntPtr dialog)
+        {
+            try
+            {
+                string experiment = Environment.GetEnvironmentVariable("IISDARK_COMMONDIALOG_EXPERIMENT") ?? string.Empty;
+                if (experiment.Length == 0)
+                {
+                    return;
+                }
+
+                bool changed = false;
+                if (experiment.IndexOf("root-theme", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    SetWindowTheme(dialog, "DarkMode_Explorer", null);
+                    changed = true;
+                }
+
+                bool childTheme = experiment.IndexOf("child-theme", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool childItemsView = experiment.IndexOf("child-itemsview", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool childAll = experiment.IndexOf("child-all", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (childTheme || childItemsView || childAll)
+                {
+                    EnumChildWindows(
+                        dialog,
+                        delegate(IntPtr child, IntPtr lParam)
+                        {
+                            StringBuilder className = new StringBuilder(128);
+                            GetClassName(child, className, className.Capacity);
+                            string name = className.ToString();
+                            bool target = childAll
+                                || string.Equals(name, "DirectUIHWND", StringComparison.Ordinal)
+                                || string.Equals(name, "DUIViewWndClassName", StringComparison.Ordinal)
+                                || string.Equals(name, "NamespaceTreeControl", StringComparison.Ordinal)
+                                || string.Equals(name, "SysTreeView32", StringComparison.Ordinal)
+                                || string.Equals(name, "SHELLDLL_DefView", StringComparison.Ordinal);
+                            if (target)
+                            {
+                                AllowDarkModeForWindow(child, true);
+                                SetWindowTheme(
+                                    child,
+                                    childItemsView && !childTheme && !childAll
+                                        ? "DarkMode_ItemsView"
+                                        : "DarkMode_Explorer",
+                                    null);
+                            }
+
+                            return true;
+                        },
+                        IntPtr.Zero);
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    RedrawWindow(dialog, IntPtr.Zero, IntPtr.Zero, 0x0585);
+                    Thread.Sleep(250);
+                }
+            }
+            catch
+            {
+                // O experimento de tema não pode impedir a captura do diálogo.
+            }
         }
 
         private static IntPtr FindDialog(
@@ -301,6 +391,8 @@ namespace IisDark.TestHost
     {
         internal bool Ready;
         internal string Kind;
+        internal string Experiment;
+        internal int AppliedPreferredAppMode;
         internal bool Found;
         internal bool Captured;
         internal bool ScreenshotSaved;
@@ -319,6 +411,8 @@ namespace IisDark.TestHost
         {
             StringBuilder builder = new StringBuilder();
             builder.AppendLine("commonDialogTestKind=" + (Kind ?? string.Empty));
+            builder.AppendLine("commonDialogTestExperiment=" + (Experiment ?? string.Empty));
+            builder.AppendLine("commonDialogTestAppliedPreferredAppMode=" + AppliedPreferredAppMode);
             builder.AppendLine("commonDialogTestReady=" + Ready);
             builder.AppendLine("commonDialogTestFound=" + Found);
             builder.AppendLine("commonDialogTestCaptured=" + Captured);
