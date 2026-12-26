@@ -135,6 +135,11 @@ try {
     Note ("inetPid=" + $inet.Id)
     Note ("inetTitle=" + $inet.MainWindowTitle)
     Start-Sleep -Seconds 3
+    $inet.Refresh()
+    Note ("inetTitleAfterTheme=" + $inet.MainWindowTitle)
+    if ($inet.MainWindowTitle -ne 'Internet Information Services (IIS) Manager - Dark Mode') {
+        throw 'O título da janela do IIS não recebeu o sufixo "- Dark Mode".'
+    }
 
     $launcherLog = Get-ChildItem -LiteralPath $logsDirectory -Filter 'launcher-*.log' -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $startedAt.AddSeconds(-2) } | Sort-Object LastWriteTime -Descending | Select-Object -First 1

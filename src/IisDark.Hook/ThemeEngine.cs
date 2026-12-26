@@ -18,6 +18,9 @@ namespace IisDark.Hook
 
     internal static class ThemeEngine
     {
+        private const string IisMainWindowTitle = "Internet Information Services (IIS) Manager";
+        private const string DarkModeTitleSuffix = " - Dark Mode";
+
         private sealed class ThemeControlData
         {
             internal ThemeStrategy Strategy;
@@ -28,6 +31,7 @@ namespace IisDark.Hook
             internal int PropertyChanges;
             internal int Visits;
             internal bool EventsAttached;
+            internal bool TaskPanelDisabledLabel;
         }
 
         private static readonly ConditionalWeakTable<Control, ThemeControlData> Records =
@@ -82,7 +86,7 @@ namespace IisDark.Hook
                     data = Records.GetValue(control, CreateData);
                     AttachEvents(control, data);
                     data.Visits++;
-                    if (ApplyOne(control))
+                    if (ApplyOne(control, data))
                     {
                         data.PropertyChanges++;
                     }
@@ -163,7 +167,29 @@ namespace IisDark.Hook
                 StateReason = "not-applied"
             };
             Classify(control, data);
+            data.TaskPanelDisabledLabel = IsTaskPanelDisabledLabel(control);
             return data;
+        }
+
+        private static bool IsTaskPanelDisabledLabel(Control control)
+        {
+            Label label = control as Label;
+            if (label == null || control is LinkLabel)
+            {
+                return false;
+            }
+
+            Control parent = control.Parent;
+            if (parent == null
+                || parent.GetType().FullName != "Microsoft.Web.Management.Host.UserInterface.Tasks.TaskPanel")
+            {
+                return false;
+            }
+
+            Color foreground = control.ForeColor;
+            int maximum = Math.Max(foreground.R, Math.Max(foreground.G, foreground.B));
+            int minimum = Math.Min(foreground.R, Math.Min(foreground.G, foreground.B));
+            return maximum - minimum <= 12 && minimum >= 100 && maximum <= 210;
         }
 
         private static void Classify(Control control, ThemeControlData data)
@@ -356,13 +382,17 @@ namespace IisDark.Hook
             }
         }
 
-        private static bool ApplyOne(Control control)
+        private static bool ApplyOne(Control control, ThemeControlData data)
         {
             bool changed = false;
 
             if (control is Form && ((Form)control).TopLevel)
             {
                 TrySetDarkTitleBar(control.Handle);
+                if (TryApplyDarkModeTitle((Form)control))
+                {
+                    changed = true;
+                }
             }
 
             if (control is ComboBox)
@@ -460,7 +490,9 @@ namespace IisDark.Hook
                 changed = true;
             }
 
-            Color foreground = control.Enabled ? ThemePalette.Text : ThemePalette.TextDisabled;
+            Color foreground = control.Enabled && !data.TaskPanelDisabledLabel
+                ? ThemePalette.Text
+                : ThemePalette.TextDisabled;
             if (control.ForeColor != foreground)
             {
                 control.ForeColor = foreground;
@@ -517,6 +549,17 @@ namespace IisDark.Hook
             {
                 // A barra de título é opcional nesta prova.
             }
+        }
+
+        private static bool TryApplyDarkModeTitle(Form form)
+        {
+            if (!string.Equals(form.Text, IisMainWindowTitle, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            form.Text = IisMainWindowTitle + DarkModeTitleSuffix;
+            return true;
         }
     }
 }

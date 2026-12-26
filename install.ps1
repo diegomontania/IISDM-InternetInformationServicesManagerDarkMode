@@ -61,7 +61,7 @@ try {
         Stop-Install 'Feche o IIS Manager antes de instalar ou atualizar o IisDark.'
     }
 
-    $version = '0.1.3'
+    $version = '0.1.4'
     $propsPath = Join-Path $PSScriptRoot 'Directory.Build.props'
     if (Test-Path -LiteralPath $propsPath) {
         [xml]$props = Get-Content -LiteralPath $propsPath -Raw -Encoding UTF8
@@ -79,7 +79,7 @@ try {
         $MsiPath = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     }
     if ([string]::IsNullOrWhiteSpace($MsiPath) -or -not (Test-Path -LiteralPath $MsiPath)) {
-        Stop-Install "MSI não encontrado. Baixe o pacote da release 0.1.3 ou passe -MsiPath."
+        Stop-Install "MSI não encontrado. Baixe o pacote da release 0.1.4 ou passe -MsiPath."
     }
     $MsiPath = [System.IO.Path]::GetFullPath($MsiPath)
 
