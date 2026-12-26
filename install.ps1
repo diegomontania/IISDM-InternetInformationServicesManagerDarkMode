@@ -61,7 +61,7 @@ try {
         Stop-Install 'Feche o IIS Manager antes de instalar ou atualizar o IisDark.'
     }
 
-    $version = '0.1.4'
+    $version = '0.1.5'
     $propsPath = Join-Path $PSScriptRoot 'Directory.Build.props'
     if (Test-Path -LiteralPath $propsPath) {
         [xml]$props = Get-Content -LiteralPath $propsPath -Raw -Encoding UTF8
@@ -79,7 +79,7 @@ try {
         $MsiPath = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     }
     if ([string]::IsNullOrWhiteSpace($MsiPath) -or -not (Test-Path -LiteralPath $MsiPath)) {
-        Stop-Install "MSI não encontrado. Baixe o pacote da release 0.1.4 ou passe -MsiPath."
+        Stop-Install "MSI não encontrado. Baixe o pacote da release 0.1.5 ou passe -MsiPath."
     }
     $MsiPath = [System.IO.Path]::GetFullPath($MsiPath)
 
@@ -123,8 +123,9 @@ try {
     if (-not (Test-Path -LiteralPath $installedLauncher) -or -not (Test-Path -LiteralPath $installedHook) -or $gacCopies.Count -eq 0) {
         Stop-Install 'A verificação pós-instalação falhou (Launcher/Hook/GAC). Execute uninstall.ps1 e tente novamente.'
     }
-    $desktopShortcut = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'IisDark.lnk'
-    $startMenuShortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'IisDark\IisDark.lnk'
+    $shortcutName = 'Internet Information Services (IIS) Manager - Dark Mode.lnk'
+    $desktopShortcut = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) $shortcutName
+    $startMenuShortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) "IisDark\$shortcutName"
     $desktopExpected = $Shortcuts -in @('Both', 'Desktop')
     $startMenuExpected = $Shortcuts -in @('Both', 'StartMenu')
     if ($desktopExpected -ne (Test-Path -LiteralPath $desktopShortcut) -or $startMenuExpected -ne (Test-Path -LiteralPath $startMenuShortcut)) {

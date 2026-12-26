@@ -85,9 +85,10 @@ try {
     Note ("arpVersion=" + $arp[0].Version)
     Note ("installedHookSha256=" + (Get-FileHash -LiteralPath $hook -Algorithm SHA256).Hash)
     Note ("gacHookSha256=" + (Get-FileHash -LiteralPath $gacCopies[0].FullName -Algorithm SHA256).Hash)
+    $shortcutName = 'Internet Information Services (IIS) Manager - Dark Mode.lnk'
     $startMenuFolder = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'IisDark'
-    $startMenuShortcut = Join-Path $startMenuFolder 'IisDark.lnk'
-    $desktopShortcut = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'IisDark.lnk'
+    $startMenuShortcut = Join-Path $startMenuFolder $shortcutName
+    $desktopShortcut = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) $shortcutName
     $shortcutShell = New-Object -ComObject WScript.Shell
     $startMenuShortcutExists = Test-Path -LiteralPath $startMenuShortcut
     $desktopShortcutExists = Test-Path -LiteralPath $desktopShortcut

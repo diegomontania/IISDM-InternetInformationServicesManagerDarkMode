@@ -52,7 +52,7 @@
 
     <ComponentGroup Id="StartMenuShortcutComponents" Directory="ApplicationProgramsFolder">
       <Component Id="StartMenuShortcutComponent" Guid="073adeee-9128-4e57-948e-699567c068cb">
-        <Shortcut Id="StartMenuShortcut" Name="IisDark" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" Icon="IisDarkIcon" />
+        <Shortcut Id="StartMenuShortcut" Name="Internet Information Services (IIS) Manager - Dark Mode" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" Icon="IisDarkIcon" />
         <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
         <RegistryValue Root="HKLM" Key="Software\IisDark" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
@@ -60,7 +60,7 @@
 
     <ComponentGroup Id="DesktopShortcutComponents" Directory="DesktopFolder">
       <Component Id="DesktopShortcutComponent" Guid="79cc6233-2912-4519-beeb-2e670363fa3e">
-        <Shortcut Id="DesktopShortcut" Name="IisDark" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" Icon="IisDarkIcon" />
+        <Shortcut Id="DesktopShortcut" Name="Internet Information Services (IIS) Manager - Dark Mode" Description="Abre o IIS Manager com o tema escuro do IisDark" Target="[#LauncherExe]" WorkingDirectory="INSTALLFOLDER" Icon="IisDarkIcon" />
         <RegistryValue Root="HKLM" Key="Software\IisDark" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
@@ -71,11 +71,11 @@
       <ComponentGroupRef Id="GacComponents" />
     </Feature>
 
-    <Feature Id="DesktopShortcutFeature" Title="Desktop shortcut" Description="Create an IisDark shortcut on the Desktop." Level="1" AllowAbsent="yes">
+    <Feature Id="DesktopShortcutFeature" Title="Desktop shortcut" Description="Create the IIS Manager - Dark Mode shortcut on the Desktop." Level="1" AllowAbsent="yes">
       <ComponentGroupRef Id="DesktopShortcutComponents" />
     </Feature>
 
-    <Feature Id="StartMenuShortcutFeature" Title="Start Menu shortcut" Description="Create an IisDark shortcut in the Start Menu." Level="1" AllowAbsent="yes">
+    <Feature Id="StartMenuShortcutFeature" Title="Start Menu shortcut" Description="Create the IIS Manager - Dark Mode shortcut in the Start Menu." Level="1" AllowAbsent="yes">
       <ComponentGroupRef Id="StartMenuShortcutComponents" />
     </Feature>
   </Package>
