@@ -9,7 +9,7 @@
     <MajorUpgrade DowngradeErrorMessage="Uma versão mais nova do IisDark já está instalada." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPCOMMENTS" Value="Tema escuro para o IIS Manager 10: Launcher e Hook instalado no GAC." />
-    <Property Id="ARPHELPLINK" Value="https://github.com/diegomontania/IISDarkMode" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/diegomontania/IISDM-InternetInformationServicesManagerDarkMode" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="ARPNOREPAIR" Value="1" />
     <Property Id="ARPPRODUCTICON" Value="IisDarkIcon" />
